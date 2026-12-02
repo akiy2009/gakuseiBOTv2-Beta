@@ -1,3 +1,5 @@
 # Optional HSS timetable integration.
-# The project runtime is standardized on Python 3.12.
-HSS.py>=2.0.0; python_version >= "3.12" and python_version < "3.13"
+# PyPI still lists the older 1.2.1 release; the 2.0.0 API used by this
+# integration is currently published from the upstream Git repository.
+# Pin the exact upstream commit for reproducible installs.
+HSS.py @ git+https://github.com/HSS-Project/HSS.py.git@22c140be20856210dff2f35ea7813fd05aa1380a
