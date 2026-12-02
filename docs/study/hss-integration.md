@@ -32,7 +32,7 @@ python -m pip check
 
 `.env` に次の設定を追加します。
 
-```dotenv
+```text
 INSTALL_HSS=true
 ```
 
@@ -50,7 +50,7 @@ docker compose logs -f bot
 
 HSS API application で発行した token と、参照する学校・クラスの ID を設定します。
 
-```dotenv
+```text
 HSS_API_TOKEN=your_hss_application_token
 HSS_SCHOOL_ID=123
 HSS_GRADE=2
