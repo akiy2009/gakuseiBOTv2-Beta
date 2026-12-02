@@ -48,6 +48,37 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  hss-integration:
+    name: HSS dependency compatibility (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-hss.txt
+
+      - name: Install Bot and pinned HSS dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-hss.txt
+
+      - name: Verify dependency consistency
+        run: python -m pip check
+
+      - name: Verify HSS 2.x public API
+        run: python -c "import hss; assert callable(hss.Client)"
+
+      - name: Run HSS integration tests
+        run: python -m pytest -q tests/test_hss_timetable.py
+
   pr-status-report:
     name: PR status report
     if: >-
