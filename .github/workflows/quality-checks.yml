@@ -70,6 +70,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-hss.txt
 
+      - name: Install test dependency
+        run: python -m pip install pytest
+
       - name: Verify dependency consistency
         run: python -m pip check
 
