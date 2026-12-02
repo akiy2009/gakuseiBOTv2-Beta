@@ -128,7 +128,9 @@ class HssTimetableCog(commands.Cog):
             self.class_number = _positive_int_env("HSS_CLASS")
         except ValueError:
             self.state = "invalid_configuration"
-            logger.warning("HSS timetable configuration contains an invalid positive integer.")
+            logger.warning(
+                "HSS timetable configuration contains an invalid positive integer."
+            )
             return
 
         try:
@@ -142,7 +144,10 @@ class HssTimetableCog(commands.Cog):
             school = client.get_school(school_id)
             if school is None:
                 self.state = "school_not_found"
-                logger.warning("HSS could not access the configured school (school_id=%s).", school_id)
+                logger.warning(
+                    "HSS could not access the configured school (school_id=%s).",
+                    school_id,
+                )
                 await self._close_client()
                 return
 
