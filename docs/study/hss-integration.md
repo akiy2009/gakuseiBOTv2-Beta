@@ -2,63 +2,141 @@
 
 ## 概要
 
-このプロジェクトでは、HSS-Project が公開している [HSS.py](https://github.com/HSS-Project/HSS.py) パッケージを使い、設定済みの学校・学年・クラスの曜日別時間割を `/timetable` コマンドで表示します。
+gakuseiBOT v2 は、HSS-Project が公開する [HSS.py](https://github.com/HSS-Project/HSS.py) を利用して、設定した学校・学年・クラスの時間割を Discord の `/timetable` コマンドで表示します。
 
-HSS.py 本体を `cogs/` や `py-module/` に複製して管理する方式は採用しません。API ラッパーは upstream を依存関係として利用し、Bot 側には Discord コマンドと設定・エラー処理だけを置きます。
+HSS.py 本体をこのリポジトリへコピーせず、upstream パッケージを依存関係として利用します。Discord 側の連携処理は `cogs/normal/timetable.py` に分離しているため、HSS を利用しない環境では追加パッケージも API 接続も不要です。
 
-## 対応環境
+## 対応バージョンと依存関係
 
-- Bot 本体: Python 3.12.x
-- HSS 時間割機能: Python 3.12.x
-- HSS.py: upstream のパッケージ。追加依存関係は `requirements-hss.txt` で別管理
+- Bot 実行環境: Python 3.12.x
+- HSS.py API: upstream 2.0.0
+- 依存定義: `requirements-hss.txt`
+- upstream の固定 commit: `22c140be20856210dff2f35ea7813fd05aa1380a`
 
-このプロジェクトでは、Bot 本体・任意機能・CI・Docker・ドキュメント生成を Python 3.12.x に統一しています。HSS.py が利用する `typing.NotRequired` は Python 3.11 で標準ライブラリに追加されていますが、プロジェクト全体の実行環境は Python 3.12 に固定しています。
+PyPI の公開ページでは 1.2.1 が最新リリースとして表示されますが、この連携コードは upstream GitHub の 2.0.0 API（`hss.Client`）を使用します。そのため、PyPI の古い 1.x 系を誤って導入しないよう、GitHub の特定 commit を指定しています。依存先の更新時は upstream の API 差分を確認し、テストと CI を通してから commit hash を更新してください。
 
-## インストールと設定
+## インストール
 
-1. Python 3.12.x の仮想環境を有効にします。
-2. リポジトリのルートから追加依存関係を入れます。
+### ローカル環境
 
-   ```bash
-   python -m pip install -r requirements-hss.txt
-   ```
+Python 3.12 の仮想環境を有効にし、リポジトリのルートで実行します。
 
-3. HSS API の application 画面で発行した token を、秘密の環境変数 `HSS_API_TOKEN` に設定します。
-4. `.env` に次の項目を設定します。
+```bash
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-hss.txt
+python -m pip check
+```
 
-   ```text
-   HSS_API_TOKEN=ここに実際のtokenを設定
-   HSS_SCHOOL_ID=123
-   HSS_GRADE=2
-   HSS_CLASS=3
-   ```
+### Docker Compose
 
-   上記の ID は形式を示す例であり、実在する学校・学年・クラスを保証するものではありません。利用する HSS アカウントで参照できる ID に置き換えてください。
+`.env` に次の設定を追加します。
 
-5. Bot を再起動し、Discord で `/timetable` を実行して曜日を選択します。
+```text
+INSTALL_HSS=true
+```
 
-設定ファイル、token、学校情報をコミットしないでください。HSS token を利用者から Discord 上で直接入力・収集する機能は設けていません。
+その後、イメージを再ビルドします。
 
-## 実装ファイル
+```bash
+docker compose build --no-cache bot
+docker compose up -d
+docker compose logs -f bot
+```
 
-- `cogs/normal/timetable.py`: slash command、任意依存関係の初期化、学校とクラスの選択、結果の表示、終了時の HTTP session cleanup。
-- `requirements-hss.txt`: HSS.py を Bot 本体の必須依存関係から分離。
-- `tests/test_hss_timetable.py`: 未設定時の安全な動作、整形、モック HSS client の初期化・終了を確認。
-- `docs/study/api-reference.md`: この Bot が利用する HSS API の範囲と upstream へのリンク。
+`INSTALL_HSS` は Docker イメージのビルド引数です。値を変更しただけでは既存イメージ内の Python パッケージは変わらないため、必ず再ビルドしてください。
 
-## 動作仕様と制約
+## HSS API の設定
 
-- HSS の 4 つの設定値がすべてある場合のみ HSS client の初期化を試みます。不足している場合、Bot は HSS API に接続しません。
-- 初期化エラー、ライブラリ未導入、Python バージョン不一致、学校・クラスが見つからない状態は、Bot 本体の起動失敗にせず状態として扱います。
-- コマンドの応答は ephemeral で、実行した利用者だけに表示されます。メッセージ内の mention は無効化します。
-- 現在の実装は環境変数で指定した 1 校・1 学年・1 クラスの時間割を表示する用途です。ユーザーごとの認証、学校の登録フロー、時間割の編集、キャッシュの自動再取得は実装していません。
-- upstream README は `Client.setup()` がアクセス可能な学校をメモリへ読み込み、頻繁な呼び出しを避けるよう説明しています。この Bot では Cog のロード時に一度だけセットアップします。
-- 実 API の token がない CI ではモックによるテストのみ行います。実際の API 権限・接続・返却形式は、利用環境の token で別途確認する必要があります。
+HSS API application で発行した token と、参照する学校・クラスの ID を設定します。
 
-## upstream とライセンスの出典
+```text
+HSS_API_TOKEN=your_hss_application_token
+HSS_SCHOOL_ID=123
+HSS_GRADE=2
+HSS_CLASS=3
+```
 
-- Source code: [HSS-Project/HSS.py](https://github.com/HSS-Project/HSS.py)
-- Package: [HSS.py on PyPI](https://pypi.org/project/HSS.py/)
-- Official API documentation: [HSS API docs](https://hss-dev-docs.aknet.tech/)
+| 変数 | 必須 | 形式 | 説明 |
+| --- | --- | --- | --- |
+| `HSS_API_TOKEN` | HSS 利用時必須 | 文字列 | HSS API application token |
+| `HSS_SCHOOL_ID` | HSS 利用時必須 | 正の整数 | 表示対象の学校 ID |
+| `HSS_GRADE` | HSS 利用時必須 | 正の整数 | 表示対象の学年 |
+| `HSS_CLASS` | HSS 利用時必須 | 正の整数 | 表示対象のクラス番号 |
+| `INSTALL_HSS` | Docker のみ | `true` / `false` | HSS.py をイメージへ追加するか |
 
-HSS.py の `setup.py` には `license='MIT'` および MIT classifier が記載されています。一方、確認時点の GitHub リポジトリのルートには独立した `LICENSE` ファイルが見当たりませんでした。したがって、この記載は upstream のパッケージメタデータに基づくものであり、ライセンス本文をこのリポジトリで再配布しているわけではありません。HSS.py のソースコードをコピー・改変・再配布する場合は、最新の upstream 配布物と権利者の案内を再確認してください。本プロジェクトは HSS.py のソースを複製せず、パッケージとして利用します。
+上記 ID は設定例であり、実在する学校やクラスを示すものではありません。HSS アカウントがアクセスできる正しい ID を設定してください。token は `.env` やデプロイ環境の Secret に保存し、GitHub・Discord・ログへ貼り付けないでください。
+
+## コマンドの使い方
+
+1. Bot を起動または再起動します。
+2. Discord で `/timetable` を選択します。
+3. 曜日を選択します。
+4. 指定した学校・学年・クラスの時間割が本人だけに表示されます（ephemeral response）。
+
+表示対象は環境変数で指定した 1 クラスです。利用者ごとの学校選択・HSS アカウント認証・時間割編集は実装対象外です。
+
+## 実装の流れ
+
+```text
+Bot startup
+  └─ HssTimetableCog.cog_load()
+       ├─ HSS 設定が不足 → not_configured（API 接続なし）
+       ├─ 数値設定を検証
+       ├─ hss.Client() を生成
+       ├─ await client.setup(token=...)
+       │    └─ token が参照できる学校データをキャッシュ
+       ├─ client.get_school(HSS_SCHOOL_ID)
+       ├─ school.classes[HSS_GRADE][HSS_CLASS]
+       └─ state = ready
+
+/timetable
+  └─ classroom.timeline.{sun,mon,tue,wed,thu,fri,sat}.lessons
+       └─ Discord Embed（ephemeral）
+
+Cog unload / 初期化失敗
+  └─ await client.close()
+```
+
+HSS.py 2.x の公開 API に合わせ、`Client.setup()`、`Client.get_school()`、`School.classes`、`Class.timeline` を利用します。HSS の `setup()` は token がアクセスできる学校データを取得してメモリにキャッシュするため、Cog のロード時に一度だけ実行し、コマンド実行ごとに再接続しません。
+
+## 障害時の動作
+
+HSS の初期化失敗で Discord Bot 全体が停止しないようにしています。
+
+| 状態 | 主な原因 | 対応 |
+| --- | --- | --- |
+| `not_configured` | 4 つの設定値のいずれかが空 | `.env` / Secret を確認 |
+| `unsupported_python` | Python 3.12 未満 | Python 3.12.x で起動 |
+| `invalid_configuration` | 学校・学年・クラス ID が整数でない、または 0 以下 | 正の整数へ修正 |
+| `missing_dependency` | HSS.py が未インストール | `requirements-hss.txt` を導入、Docker は再ビルド |
+| `school_not_found` | token の権限外、学校 ID の誤り | token の権限と学校 ID を確認 |
+| `class_not_found` | 学年・クラスが存在しない | HSS 上の学年・クラス番号を確認 |
+| `connection_failed` | API 接続・認証・応答形式の問題 | token の有効性と HSS API の稼働状況を確認 |
+
+失敗時は利用者に原因の概要だけを表示し、token や API の生レスポンスを表示しません。ログには例外クラス名を記録し、秘密情報が例外メッセージに含まれる可能性を避けています。学校・クラスが見つからない場合や初期化途中で失敗した場合も、HTTP session を閉じます。
+
+## テスト
+
+HSS の実 token を使わず、モック Client で次のケースを確認します。
+
+- HSS 未設定時に API 接続を試みない
+- 学校・学年・クラス ID の入力検証
+- 授業がない曜日、空データ、長い時間割の整形
+- Markdown のエスケープ
+- Client の正常初期化と終了処理
+- 学校・クラスが見つからない場合の Client cleanup
+
+```bash
+python -m pytest -q tests/test_hss_timetable.py
+```
+
+実 API の token 権限・学校 ID・実データの内容はモックテストでは保証できません。導入先の HSS アカウントを使い、運用開始前に `/timetable` の実機確認を行ってください。
+
+## upstream・ライセンス
+
+- ソースコード: [HSS-Project/HSS.py](https://github.com/HSS-Project/HSS.py)
+- 固定 commit: [22c140be20856210dff2f35ea7813fd05aa1380a](https://github.com/HSS-Project/HSS.py/commit/22c140be20856210dff2f35ea7813fd05aa1380a)
+- PyPI: [HSS.py](https://pypi.org/project/HSS.py/)
+
+upstream の `setup.py` には `license='MIT'` と MIT classifier が記載されています。PyPI の公開情報にも MIT License のメタデータがあります。ただし、ライセンス本文の配布・適用範囲は upstream の最新配布物と権利者の案内を確認してください。このリポジトリでは HSS.py のソースコードを複製せず、依存パッケージとして導入します。

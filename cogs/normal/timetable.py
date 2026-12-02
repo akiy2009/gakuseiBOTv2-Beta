@@ -36,29 +36,40 @@ _DAY_VALUES = {
 _DAY_CHOICES = [
     app_commands.Choice(name=label, value=value) for label, value in _DAY_VALUES.items()
 ]
+_MAX_LESSONS = 20
+_MAX_EMBED_DESCRIPTION = 3900
 
 
 def _positive_int_env(name: str) -> int:
+    """Read a required positive integer from the process environment."""
     raw_value = os.getenv(name, "").strip()
-    value = int(raw_value)
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{name} must be a positive integer") from error
     if value <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return value
 
 
 def _safe_label(value: Any, limit: int = 100) -> str:
+    """Normalize untrusted API text before placing it in a Discord embed."""
     text = " ".join(str(value or "").split())
-    return discord.utils.escape_markdown(text)[:limit] if text else ""
+    if not text:
+        return ""
+    return discord.utils.escape_markdown(text)[:limit]
 
 
-def format_lessons(lessons: Iterable[Any]) -> str:
-    """Format lesson data without exceeding Discord's embed description limit."""
+def format_lessons(lessons: Iterable[Any] | None) -> str:
+    """Format HSS lesson objects within Discord's embed description limit."""
+    if lessons is None:
+        return "この曜日には登録された授業がありません。"
+
     rows: list[str] = []
     current_length = 0
-    max_description_length = 3900
 
     for index, lesson in enumerate(lessons, start=1):
-        if index > 20:
+        if index > _MAX_LESSONS:
             row = "…残りのコマは省略しました。"
         elif lesson is None:
             row = f"**{index}限** 登録なし"
@@ -71,24 +82,24 @@ def format_lessons(lessons: Iterable[Any]) -> str:
             row = f"**{index}限** {name}{suffix}"
 
         extra_length = len(row) + (1 if rows else 0)
-        if current_length + extra_length > max_description_length:
+        if current_length + extra_length > _MAX_EMBED_DESCRIPTION:
             marker = "…以降の内容は文字数制限のため省略しました。"
-            if rows and current_length + len(marker) + 1 <= max_description_length:
+            if rows and current_length + len(marker) + 1 <= _MAX_EMBED_DESCRIPTION:
                 rows.append(marker)
             elif not rows:
-                rows.append(row[: max_description_length - 1] + "…")
+                rows.append(row[: _MAX_EMBED_DESCRIPTION - 1] + "…")
             break
 
         rows.append(row)
         current_length += extra_length
-        if index > 20:
+        if index > _MAX_LESSONS:
             break
 
     return "\n".join(rows) if rows else "この曜日には登録された授業がありません。"
 
 
 class HssTimetableCog(commands.Cog):
-    """Display one configured HSS school's timetable without requiring HSS at startup."""
+    """Display one configured HSS school's timetable without blocking Bot startup."""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -104,52 +115,68 @@ class HssTimetableCog(commands.Cog):
         if not all(settings.values()):
             self.state = "not_configured"
             return
-        if sys.version_info < (3, 11):
+
+        # The repository, Docker image, and CI all target Python 3.12.x.
+        if sys.version_info < (3, 12):
             self.state = "unsupported_python"
-            logger.warning("HSS timetable integration requires Python 3.11 or later.")
+            logger.warning("HSS timetable integration requires Python 3.12 or later.")
             return
+
         try:
             school_id = _positive_int_env("HSS_SCHOOL_ID")
             self.grade = _positive_int_env("HSS_GRADE")
             self.class_number = _positive_int_env("HSS_CLASS")
         except ValueError:
             self.state = "invalid_configuration"
-            logger.warning(
-                "HSS timetable configuration contains an invalid positive integer."
-            )
+            logger.warning("HSS timetable configuration contains an invalid positive integer.")
             return
+
         try:
             import hss
 
+            # HSS.py 2.x public API: Client -> setup(token) -> get_school(id).
             client = hss.Client()
             self.client = client
             await client.setup(token=settings["HSS_API_TOKEN"])
+
             school = client.get_school(school_id)
             if school is None:
                 self.state = "school_not_found"
-                logger.warning(
-                    "HSS integration could not access the configured school."
-                )
+                logger.warning("HSS could not access the configured school (school_id=%s).", school_id)
+                await self._close_client()
                 return
+
             classroom = school.classes.get(self.grade, {}).get(self.class_number)
             if classroom is None:
                 self.state = "class_not_found"
                 logger.warning(
-                    "HSS integration could not find the configured grade/class."
+                    "HSS could not find the configured grade/class (grade=%s, class=%s).",
+                    self.grade,
+                    self.class_number,
                 )
+                await self._close_client()
                 return
+
             self.school = school
             self.classroom = classroom
             self.state = "ready"
-            logger.info("HSS timetable integration is ready for the configured class.")
+            logger.info(
+                "HSS timetable integration is ready (school_id=%s, grade=%s, class=%s).",
+                school_id,
+                self.grade,
+                self.class_number,
+            )
         except ImportError:
             self.state = "missing_dependency"
             logger.warning(
-                "HSS timetable integration is configured but HSS.py is not installed. Install requirements-hss.txt with Python 3.11+."
+                "HSS timetable is configured but HSS.py is not installed. "
+                "Install requirements-hss.txt using Python 3.12."
             )
             await self._close_client()
         except Exception as error:
             self.state = "connection_failed"
+            # Never log the token or exception message: HTTP libraries may include
+            # request details. The exception class is enough for operational triage.
             logger.warning(
                 "HSS timetable initialization failed (%s). Check configuration and API access.",
                 type(error).__name__,
@@ -157,6 +184,7 @@ class HssTimetableCog(commands.Cog):
             await self._close_client()
 
     async def _close_client(self) -> None:
+        """Close the HSS HTTP session once, including partial initialization paths."""
         client, self.client = self.client, None
         if client is None:
             return
@@ -171,7 +199,7 @@ class HssTimetableCog(commands.Cog):
     def _unavailable_message(self) -> str:
         messages = {
             "not_configured": "HSS 時間割は未設定です。運営に HSS_API_TOKEN、HSS_SCHOOL_ID、HSS_GRADE、HSS_CLASS の設定を依頼してください。",
-            "unsupported_python": "HSS 時間割機能には Python 3.11 以上が必要です。",
+            "unsupported_python": "HSS 時間割機能には Python 3.12 以上が必要です。",
             "invalid_configuration": "HSS の設定値が不正です。運営に確認してください。",
             "missing_dependency": "HSS の追加ライブラリがインストールされていません。運営に確認してください。",
             "school_not_found": "設定された学校データを取得できません。学校 ID と API 権限を確認してください。",
@@ -196,8 +224,10 @@ class HssTimetableCog(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
             return
+
+        # HSS.py 2.x exposes class timetable data as timeline.mon/tue/... .
         day_timeline = getattr(self.classroom.timeline, day.value, None)
-        lessons = getattr(day_timeline, "lessons", [])
+        lessons = getattr(day_timeline, "lessons", None)
         embed = discord.Embed(
             title=f"{_safe_label(self.school.name, 180)} — {_DAY_LABELS[day.value]}",
             description=format_lessons(lessons),
@@ -205,7 +235,9 @@ class HssTimetableCog(commands.Cog):
         )
         embed.set_footer(text=f"{self.grade}年 {self.class_number}組 | HSS API")
         await interaction.response.send_message(
-            embed=embed, ephemeral=True, allowed_mentions=discord.AllowedMentions.none()
+            embed=embed,
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
         )
 
 
