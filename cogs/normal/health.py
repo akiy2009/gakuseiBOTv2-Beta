@@ -96,7 +96,7 @@ class HealthCog(commands.Cog):
         self.sqlite_full_check_interval = positive_int(
             "HEALTH_SQLITE_FULL_CHECK_INTERVAL_SECONDS", 900, 300
         )
-        self._last_sqlite_full_check = 0.0
+        self._last_sqlite_full_check: float | None = None
         self.alert_channel_id = self._read_optional_id("HEALTH_ALERT_CHANNEL_ID")
         self.admin_ids = parse_ids(os.getenv("HEALTH_ADMIN_USER_IDS"))
         developer_id = self._read_optional_id("DEVELOPER_ID")
@@ -140,7 +140,8 @@ class HealthCog(commands.Cog):
         started = time.perf_counter()
         now = time.monotonic()
         full_check = (
-            now - self._last_sqlite_full_check >= self.sqlite_full_check_interval
+            self._last_sqlite_full_check is None
+            or now - self._last_sqlite_full_check >= self.sqlite_full_check_interval
         )
         try:
             detail = await asyncio.to_thread(
@@ -149,7 +150,7 @@ class HealthCog(commands.Cog):
         except (OSError, sqlite3.Error, ValueError) as error:
             return CheckResult("SQLite", False, type(error).__name__)
         if full_check:
-            self._last_sqlite_full_check = now
+            self._last_sqlite_full_check = time.monotonic()
         return CheckResult(
             "SQLite", True, detail, round((time.perf_counter() - started) * 1000)
         )
