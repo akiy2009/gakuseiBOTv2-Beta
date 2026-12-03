@@ -292,7 +292,10 @@ class HealthCog(commands.Cog):
 
     @monitor_loop.error
     async def monitor_loop_error(self, error: Exception) -> None:
-        logger.error("Health monitor loop stopped unexpectedly", exc_info=error)
+        logger.error(
+            "Health monitor loop stopped unexpectedly",
+            exc_info=(type(error), error, error.__traceback__),
+        )
 
     @app_commands.command(
         name="health", description="管理者向けにBotとDBの状態を確認します"

@@ -7,7 +7,9 @@
 | 監視レイヤー | 実行場所 | 検知できること | 通知先 |
 | --- | --- | --- | --- |
 | 内部ヘルスチェック | Discord Bot | Gateway状態、SQLite、Supabase接続 | Discordチャンネル / 管理者DM |
-| 外部死活監視 | GitHub Actions | Botプロセス停止、ホスト停止、heartbeat途絶 | GitHub Issue |
+| 外部死活監視 | GitHub Actions | Botプロセス停止、ホスト停止、heartbeat途絶 | GitHub Issue / 任意のDiscord Webhook |
+
+外部監視は障害を初めて検知したときと復旧時にDiscord Webhookへ通知できます。Webhook未設定時もGitHub Issueで障害を記録します。
 
 ## 内部ヘルスチェック
 
@@ -62,8 +64,9 @@ Repository Settings → Secrets and variables → Actions → Repository secrets
 | --- | --- |
 | `SUPABASE_URL` | Supabase Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key |
+| `DISCORD_HEALTH_WEBHOOK_URL` | 任意。外部監視の障害・復旧通知を送るDiscord Webhook URL |
 
-Workflow `.github/workflows/uptime-monitor.yml` は5分ごとにheartbeatを確認し、最終更新から600秒を超えた場合に障害Issueを1件作成します。復旧を確認すると同じIssueに復旧コメントを追加して自動クローズします。Issue作成にはWorkflowの `issues: write` 権限を使用します。
+Workflow `.github/workflows/uptime-monitor.yml` は5分ごとにheartbeatを確認し、最終更新から600秒を超えた場合に障害Issueを1件作成します。復旧を確認すると同じIssueに復旧コメントを追加して自動クローズします。`DISCORD_HEALTH_WEBHOOK_URL` を設定した場合は、障害の初回検知と復旧時にDiscordにも通知します。未設定でもGitHub Issueによる記録は動作します。Issue作成にはWorkflowの `issues: write` 権限を使用します。
 
 初回は Actions タブから **External Bot Uptime Monitor** を手動実行して動作を確認できます。手動実行の前にSupabase migrationと両方のSecretを設定してください。
 
