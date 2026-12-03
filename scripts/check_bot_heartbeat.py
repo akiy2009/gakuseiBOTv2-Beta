@@ -74,7 +74,7 @@ def check_heartbeat(
             "last_seen": "unknown",
             "age_seconds": "unknown",
         }
-    except (TimeoutError, URLError, OSError):
+    except (TimeoutError, URLError, OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {
             "healthy": "false",
             "detail": "Supabase request failed",
@@ -101,6 +101,8 @@ def check_heartbeat(
         }
 
     current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("Current time must include a timezone")
     age = max(0, int((current.astimezone(timezone.utc) - last_seen).total_seconds()))
     healthy = age <= max_age_seconds
     return {
