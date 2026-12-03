@@ -1,3 +1,7 @@
+"""URL shortening command with a reusable HTTP connection pool."""
+
+from __future__ import annotations
+
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -22,6 +26,23 @@ def _valid_http_url(candidate: str) -> bool:
 class URLShortener(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self.session: aiohttp.ClientSession | None = None
+
+    async def cog_load(self) -> None:
+        connector = aiohttp.TCPConnector(
+            limit=50,
+            limit_per_host=10,
+            ttl_dns_cache=300,
+            keepalive_timeout=30,
+        )
+        self.session = aiohttp.ClientSession(
+            connector=connector,
+            timeout=aiohttp.ClientTimeout(total=10),
+        )
+
+    async def cog_unload(self) -> None:
+        if self.session is not None and not self.session.closed:
+            await self.session.close()
 
     @app_commands.command(name="shorten", description="URLを短縮します")
     @app_commands.describe(url="短縮したいURLを入力してください")
@@ -37,21 +58,27 @@ class URLShortener(commands.Cog):
             )
             return
 
+        session = self.session
+        if session is None or session.closed:
+            await interaction.response.send_message(
+                "短縮サービスを準備中です。少し待ってから再試行してください。",
+                ephemeral=True,
+            )
+            return
+
         await interaction.response.defer(thinking=True)
-        timeout = aiohttp.ClientTimeout(total=10)
         try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(
-                    "https://is.gd/create.php",
-                    params={"format": "simple", "url": candidate},
-                ) as response:
-                    result = (await response.text()).strip()
-                    if response.status != 200 or result.lower().startswith("error:"):
-                        await interaction.followup.send(
-                            "URL短縮サービスがリクエストを受け付けませんでした。",
-                            ephemeral=True,
-                        )
-                        return
+            async with session.get(
+                "https://is.gd/create.php",
+                params={"format": "simple", "url": candidate},
+            ) as response:
+                result = (await response.text()).strip()
+                if response.status != 200 or result.lower().startswith("error:"):
+                    await interaction.followup.send(
+                        "URL短縮サービスがリクエストを受け付けませんでした。",
+                        ephemeral=True,
+                    )
+                    return
 
             if not result.startswith(("https://", "http://")):
                 await interaction.followup.send(
