@@ -106,7 +106,7 @@ jobs:
                   ].join("\n")
                 });
                 await notifyDiscord(
-                  `🚨 gakuseiBOT runtime heartbeat lost\\n${process.env.DETAIL}\\nLast seen: ${process.env.LAST_SEEN}`
+                  `🚨 gakuseiBOT runtime heartbeat lost\n${process.env.DETAIL}\nLast seen: ${process.env.LAST_SEEN}`
                 );
               }
               core.warning(process.env.DETAIL || "Bot heartbeat is unhealthy");
@@ -131,6 +131,6 @@ jobs:
                 owner, repo, issue_number: incident.number, state: "closed"
               });
               await notifyDiscord(
-                `✅ gakuseiBOT runtime recovered\\n${process.env.DETAIL}\\nLast seen: ${process.env.LAST_SEEN}`
+                `✅ gakuseiBOT runtime recovered\n${process.env.DETAIL}\nLast seen: ${process.env.LAST_SEEN}`
               );
             }
