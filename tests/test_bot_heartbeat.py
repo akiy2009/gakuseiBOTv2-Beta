@@ -9,8 +9,7 @@ from scripts.check_bot_heartbeat import _parse_timestamp, check_heartbeat
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 
 
-def test_heartbeat_is_healthy_within_age_limit(monkeypatch):
-    # Network access is not used by this unit test; test timestamp parsing separately.
+def test_heartbeat_timestamp_is_normalized_to_utc():
     timestamp = (NOW - timedelta(seconds=120)).isoformat()
     parsed = _parse_timestamp(timestamp)
     assert parsed == NOW - timedelta(seconds=120)
