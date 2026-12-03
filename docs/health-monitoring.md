@@ -16,10 +16,10 @@
 `cogs/normal/health.py` が既定60秒間隔で次を確認します。
 
 - Discord Gateway: Bot の ready 状態と Gateway latency
-- SQLite: `USER_DATA_DB` の存在、`PRAGMA quick_check`、読み取り確認
+- SQLite: 通常時は軽量な読み取り確認を行い、既定900秒ごとに `PRAGMA quick_check` で整合性を検査
 - Supabase: `ops_heartbeat` への runtime heartbeat 書き込み
 
-異常は既定で2回連続してから通知します。同一コンポーネントの通知は復旧まで抑制し、正常に戻った時点で復旧通知を送信します。未設定の Supabase は監視対象外です。
+SQLiteの完全性検査は初回と既定15分ごとに実行し、その間は接続確認だけを行います。DB全体を走査する検査が毎分実行されないため、DBが大きくなった場合のI/O負荷を抑えます。異常は既定で2回連続してから通知します。同一コンポーネントの通知は復旧まで抑制し、正常に戻った時点で復旧通知を送信します。未設定の Supabase は監視対象外です。
 
 ## 設定
 
@@ -31,6 +31,7 @@
 | `HEALTH_ADMIN_USER_IDS` | 空欄 | DM通知先の管理者ユーザーID。複数指定はカンマ区切り |
 | `HEALTH_CHECK_INTERVAL_SECONDS` | `60` | 監視間隔。30秒未満は既定値に戻す |
 | `HEALTH_FAILURE_THRESHOLD` | `2` | 通知を出すまでの連続失敗回数 |
+| `HEALTH_SQLITE_FULL_CHECK_INTERVAL_SECONDS` | `900` | SQLiteの完全性検査間隔。300秒未満は既定値に戻す |
 | `USER_DATA_DB` | `data/user_data.sqlite3` | SQLite DB のパス |
 | `SUPABASE_URL` | 空欄 | Supabase Project URL（HTTPS） |
 | `SUPABASE_SERVICE_ROLE_KEY` | 空欄 | サーバー専用 service role key |
