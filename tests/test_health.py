@@ -35,3 +35,14 @@ def test_sqlite_check_does_not_create_missing_database(tmp_path):
     with pytest.raises(FileNotFoundError):
         sqlite_check_sync(str(path))
     assert not path.exists()
+
+
+
+def test_sqlite_lightweight_check_skips_full_integrity_scan(tmp_path):
+    path = tmp_path / "health.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY)")
+    connection.commit()
+    connection.close()
+
+    assert sqlite_check_sync(str(path), full_check=False) == "SQLite connection: ok"
