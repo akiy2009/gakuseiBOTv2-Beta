@@ -1,0 +1,136 @@
+name: External Bot Uptime Monitor
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: external-bot-uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-runtime:
+    name: Check Discord Bot heartbeat
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Supabase runtime heartbeat
+        id: heartbeat
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MAX_AGE_SECONDS: "600"
+        run: python scripts/check_bot_heartbeat.py
+
+      - name: Open or close the outage issue
+        uses: actions/github-script@v7
+        env:
+          HEALTHY: ${{ steps.heartbeat.outputs.healthy }}
+          DETAIL: ${{ steps.heartbeat.outputs.detail }}
+          LAST_SEEN: ${{ steps.heartbeat.outputs.last_seen }}
+          AGE_SECONDS: ${{ steps.heartbeat.outputs.age_seconds }}
+          DISCORD_HEALTH_WEBHOOK_URL: ${{ secrets.DISCORD_HEALTH_WEBHOOK_URL }}
+        with:
+          script: |
+            const title = "[monitor] gakuseiBOT runtime heartbeat";
+            const { owner, repo } = context.repo;
+            const listed = await github.rest.issues.listForRepo({
+              owner, repo, state: "open", per_page: 100
+            });
+            const incident = listed.data.find(
+              item => !item.pull_request && item.title === title
+            );
+
+            async function notifyDiscord(content) {
+              const webhook = process.env.DISCORD_HEALTH_WEBHOOK_URL;
+              if (!webhook) return;
+              let parsed;
+              try {
+                parsed = new URL(webhook);
+              } catch {
+                core.warning("Discord health webhook URL is invalid.");
+                return;
+              }
+              if (
+                !["discord.com", "discordapp.com"].includes(parsed.hostname) ||
+                !parsed.pathname.startsWith("/api/webhooks/")
+              ) {
+                core.warning("Discord health webhook must be a Discord webhook URL.");
+                return;
+              }
+              try {
+                const response = await fetch(webhook, {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    content,
+                    allowed_mentions: { parse: [] }
+                  })
+                });
+                if (!response.ok) {
+                  core.warning(`Discord webhook returned HTTP ${response.status}`);
+                }
+              } catch {
+                core.warning("Could not deliver the external health notification to Discord.");
+              }
+            }
+
+            if (process.env.HEALTHY !== "true") {
+              if (!incident) {
+                await github.rest.issues.create({
+                  owner,
+                  repo,
+                  title,
+                  body: [
+                    "## Bot runtime heartbeat is missing or stale",
+                    "",
+                    `**Status:** ${process.env.DETAIL}`,
+                    `**Last heartbeat:** ${process.env.LAST_SEEN}`,
+                    `**Age (seconds):** ${process.env.AGE_SECONDS}`,
+                    "",
+                    "Check the VPS/container, Bot logs, Supabase connectivity, and the required GitHub Actions secrets.",
+                    "",
+                    `Workflow run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
+                  ].join("\n")
+                });
+                await notifyDiscord(
+                  `🚨 gakuseiBOT runtime heartbeat lost\\n${process.env.DETAIL}\\nLast seen: ${process.env.LAST_SEEN}`
+                );
+              }
+              core.warning(process.env.DETAIL || "Bot heartbeat is unhealthy");
+              return;
+            }
+
+            if (incident) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: incident.number,
+                body: [
+                  "## Runtime recovered",
+                  "",
+                  `**Status:** ${process.env.DETAIL}`,
+                  `**Last heartbeat:** ${process.env.LAST_SEEN}`,
+                  "",
+                  `Recovery check: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
+                ].join("\n")
+              });
+              await github.rest.issues.update({
+                owner, repo, issue_number: incident.number, state: "closed"
+              });
+              await notifyDiscord(
+                `✅ gakuseiBOT runtime recovered\\n${process.env.DETAIL}\\nLast seen: ${process.env.LAST_SEEN}`
+              );
+            }
