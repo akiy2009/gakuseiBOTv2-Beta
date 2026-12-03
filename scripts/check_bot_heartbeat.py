@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -24,7 +24,9 @@ def _write_outputs(values: dict[str, str]) -> None:
         return
     with Path(output_path).open("a", encoding="utf-8") as output:
         for key, value in values.items():
-            safe_value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            safe_value = (
+                value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            )
             output.write(f"{key}={safe_value}\n")
 
 
@@ -32,7 +34,7 @@ def _parse_timestamp(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise ValueError("Heartbeat timestamp must include a timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def check_heartbeat(
@@ -45,16 +47,21 @@ def check_heartbeat(
     parsed_url = urlsplit(base_url.strip())
     if parsed_url.scheme != "https" or not parsed_url.netloc:
         raise ValueError("SUPABASE_URL must be a valid HTTPS URL")
-    if parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment:
-        raise ValueError("SUPABASE_URL must not contain credentials, query, or fragment")
+    if (
+        parsed_url.username
+        or parsed_url.password
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise ValueError(
+            "SUPABASE_URL must not contain credentials, query, or fragment"
+        )
     if not service_key.strip():
         raise ValueError("SUPABASE_SERVICE_ROLE_KEY is missing")
     if max_age_seconds < 1:
         raise ValueError("MAX_AGE_SECONDS must be positive")
 
-    query = urlencode(
-        {"key": "eq.discord-bot", "select": "checked_at", "limit": "1"}
-    )
+    query = urlencode({"key": "eq.discord-bot", "select": "checked_at", "limit": "1"})
     endpoint = f"{base_url.strip().rstrip('/')}/rest/v1/ops_heartbeat?{query}"
     request = Request(
         endpoint,
@@ -100,10 +107,10 @@ def check_heartbeat(
             "age_seconds": "unknown",
         }
 
-    current = now or datetime.now(timezone.utc)
+    current = now or datetime.now(UTC)
     if current.tzinfo is None:
         raise ValueError("Current time must include a timezone")
-    age = max(0, int((current.astimezone(timezone.utc) - last_seen).total_seconds()))
+    age = max(0, int((current.astimezone(UTC) - last_seen).total_seconds()))
     healthy = age <= max_age_seconds
     return {
         "healthy": "true" if healthy else "false",

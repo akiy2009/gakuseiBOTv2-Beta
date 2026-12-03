@@ -1,12 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 import scripts.check_bot_heartbeat as heartbeat
 from scripts.check_bot_heartbeat import _parse_timestamp, check_heartbeat
 
-
-NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
 
 def test_heartbeat_timestamp_is_normalized_to_utc():

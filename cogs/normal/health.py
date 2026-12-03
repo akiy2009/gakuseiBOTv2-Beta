@@ -9,7 +9,7 @@ import os
 import sqlite3
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -161,12 +161,14 @@ class HealthCog(commands.Cog):
             "Content-Type": "application/json",
             "Prefer": "resolution=merge-duplicates,return=minimal",
         }
-        payload = [{
-            "key": "discord-bot",
-            "checked_at": datetime.now(timezone.utc).isoformat(),
-            "workflow_run_id": "discord-bot-runtime",
-            "check_type": "bot_runtime",
-        }]
+        payload = [
+            {
+                "key": "discord-bot",
+                "checked_at": datetime.now(UTC).isoformat(),
+                "workflow_run_id": "discord-bot-runtime",
+                "check_type": "bot_runtime",
+            }
+        ]
         try:
             async with self.session.post(
                 endpoint,
