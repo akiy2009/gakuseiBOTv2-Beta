@@ -41,6 +41,7 @@ jobs:
           DETAIL: ${{ steps.heartbeat.outputs.detail }}
           LAST_SEEN: ${{ steps.heartbeat.outputs.last_seen }}
           AGE_SECONDS: ${{ steps.heartbeat.outputs.age_seconds }}
+          DISCORD_HEALTH_WEBHOOK_URL: ${{ secrets.DISCORD_HEALTH_WEBHOOK_URL }}
         with:
           script: |
             const title = "[monitor] gakuseiBOT runtime heartbeat";
@@ -51,6 +52,40 @@ jobs:
             const incident = listed.data.find(
               item => !item.pull_request && item.title === title
             );
+
+            async function notifyDiscord(content) {
+              const webhook = process.env.DISCORD_HEALTH_WEBHOOK_URL;
+              if (!webhook) return;
+              let parsed;
+              try {
+                parsed = new URL(webhook);
+              } catch {
+                core.warning("Discord health webhook URL is invalid.");
+                return;
+              }
+              if (
+                !["discord.com", "discordapp.com"].includes(parsed.hostname) ||
+                !parsed.pathname.startsWith("/api/webhooks/")
+              ) {
+                core.warning("Discord health webhook must be a Discord webhook URL.");
+                return;
+              }
+              try {
+                const response = await fetch(webhook, {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    content,
+                    allowed_mentions: { parse: [] }
+                  })
+                });
+                if (!response.ok) {
+                  core.warning(`Discord webhook returned HTTP ${response.status}`);
+                }
+              } catch {
+                core.warning("Could not deliver the external health notification to Discord.");
+              }
+            }
 
             if (process.env.HEALTHY !== "true") {
               if (!incident) {
@@ -92,4 +127,7 @@ jobs:
               await github.rest.issues.update({
                 owner, repo, issue_number: incident.number, state: "closed"
               });
+              await notifyDiscord(
+                `✅ gakuseiBOT runtime recovered\\n${process.env.DETAIL}\\nLast seen: ${process.env.LAST_SEEN}`
+              );
             }
