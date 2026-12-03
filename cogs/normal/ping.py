@@ -47,9 +47,11 @@ class PingBOTandWEB(commands.Cog):
             try:
                 start_time = time.perf_counter()
                 async with session.get("https://gakuseibot.com") as response:
-                    await response.read()
                     site_latency = round((time.perf_counter() - start_time) * 1000)
                     status = response.status
+                    # Drain the body after timing headers so aiohttp can reuse
+                    # the keep-alive connection on the next command.
+                    await response.read()
             except (TimeoutError, aiohttp.ClientError):
                 pass
 
