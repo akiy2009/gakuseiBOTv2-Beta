@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import sqlite3
 import time
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -152,10 +154,25 @@ class HealthCog(commands.Cog):
 
         assert self.session is not None
         started = time.perf_counter()
-        endpoint = f"{base_url}/rest/v1/ops_heartbeat?select=key&limit=1"
-        headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        endpoint = f"{base_url}/rest/v1/ops_heartbeat?on_conflict=key"
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
+        }
+        payload = [{
+            "key": "discord-bot",
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "workflow_run_id": "discord-bot-runtime",
+            "check_type": "bot_runtime",
+        }]
         try:
-            async with self.session.get(endpoint, headers=headers) as response:
+            async with self.session.post(
+                endpoint,
+                headers=headers,
+                data=json.dumps(payload),
+            ) as response:
                 if response.status >= 400:
                     return CheckResult("Supabase", False, f"HTTP {response.status}")
                 await response.read()
@@ -164,7 +181,7 @@ class HealthCog(commands.Cog):
         return CheckResult(
             "Supabase",
             True,
-            "Heartbeat table reachable",
+            "Runtime heartbeat updated",
             round((time.perf_counter() - started) * 1000),
         )
 
