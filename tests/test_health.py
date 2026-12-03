@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 import cogs.normal.health as health_module
-from cogs.normal.health import HealthCog, parse_ids, safe_supabase_url, sqlite_check_sync
+from cogs.normal.health import (
+    HealthCog,
+    parse_ids,
+    safe_supabase_url,
+    sqlite_check_sync,
+)
 
 
 def test_parse_ids_ignores_invalid_and_duplicates():
@@ -40,7 +45,6 @@ def test_sqlite_check_does_not_create_missing_database(tmp_path):
     assert not path.exists()
 
 
-
 def test_sqlite_lightweight_check_skips_full_integrity_scan(tmp_path):
     path = tmp_path / "health.sqlite3"
     connection = sqlite3.connect(path)
@@ -49,7 +53,6 @@ def test_sqlite_lightweight_check_skips_full_integrity_scan(tmp_path):
     connection.close()
 
     assert sqlite_check_sync(str(path), full_check=False) == "SQLite connection: ok"
-
 
 
 def test_health_monitor_runs_full_sqlite_check_only_periodically(monkeypatch):
