@@ -51,17 +51,19 @@ def positive_int(name: str, default: int, minimum: int = 1) -> int:
         return default
 
 
-def sqlite_check_sync(database_path: str) -> str:
+def sqlite_check_sync(database_path: str, *, full_check: bool = True) -> str:
     path = Path(database_path)
     if not path.is_file():
         raise FileNotFoundError(f"SQLite database file is missing: {path.name}")
     connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True, timeout=3)
     try:
-        row = connection.execute("PRAGMA quick_check").fetchone()
-        if not row or row[0] != "ok":
-            raise sqlite3.DatabaseError("SQLite quick_check did not return ok")
+        if full_check:
+            row = connection.execute("PRAGMA quick_check").fetchone()
+            if not row or row[0] != "ok":
+                raise sqlite3.DatabaseError("SQLite quick_check did not return ok")
+            return "SQLite quick_check: ok"
         connection.execute("SELECT 1").fetchone()
-        return "SQLite quick_check: ok"
+        return "SQLite connection: ok"
     finally:
         connection.close()
 
@@ -91,6 +93,10 @@ class HealthCog(commands.Cog):
         self.failure_threshold = positive_int(
             "HEALTH_FAILURE_THRESHOLD", DEFAULT_FAILURE_THRESHOLD, 1
         )
+        self.sqlite_full_check_interval = positive_int(
+            "HEALTH_SQLITE_FULL_CHECK_INTERVAL_SECONDS", 900, 300
+        )
+        self._last_sqlite_full_check = 0.0
         self.alert_channel_id = self._read_optional_id("HEALTH_ALERT_CHANNEL_ID")
         self.admin_ids = parse_ids(os.getenv("HEALTH_ADMIN_USER_IDS"))
         developer_id = self._read_optional_id("DEVELOPER_ID")
@@ -132,10 +138,18 @@ class HealthCog(commands.Cog):
     async def check_sqlite(self) -> CheckResult:
         path = os.getenv("USER_DATA_DB", "data/user_data.sqlite3")
         started = time.perf_counter()
+        now = time.monotonic()
+        full_check = (
+            now - self._last_sqlite_full_check >= self.sqlite_full_check_interval
+        )
         try:
-            detail = await asyncio.to_thread(sqlite_check_sync, path)
+            detail = await asyncio.to_thread(
+                sqlite_check_sync, path, full_check=full_check
+            )
         except (OSError, sqlite3.Error, ValueError) as error:
             return CheckResult("SQLite", False, type(error).__name__)
+        if full_check:
+            self._last_sqlite_full_check = now
         return CheckResult(
             "SQLite", True, detail, round((time.perf_counter() - started) * 1000)
         )
