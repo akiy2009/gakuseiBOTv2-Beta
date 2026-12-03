@@ -62,6 +62,7 @@ Repository Settings → Secrets and variables → Actions → Repository secrets
 | --- | --- |
 | `SUPABASE_URL` | Supabase Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key |
+| `DISCORD_HEALTH_WEBHOOK_URL` | 任意。外部監視の障害・復旧通知を送るDiscord Webhook URL |
 
 Workflow `.github/workflows/uptime-monitor.yml` は5分ごとにheartbeatを確認し、最終更新から600秒を超えた場合に障害Issueを1件作成します。復旧を確認すると同じIssueに復旧コメントを追加して自動クローズします。Issue作成にはWorkflowの `issues: write` 権限を使用します。
 
