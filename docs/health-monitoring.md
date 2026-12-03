@@ -9,6 +9,8 @@
 | 内部ヘルスチェック | Discord Bot | Gateway状態、SQLite、Supabase接続 | Discordチャンネル / 管理者DM |
 | 外部死活監視 | GitHub Actions | Botプロセス停止、ホスト停止、heartbeat途絶 | GitHub Issue / 任意のDiscord Webhook |
 
+外部監視は障害を初めて検知したときと復旧時にDiscord Webhookへ通知できます。Webhook未設定時もGitHub Issueで障害を記録します。
+
 ## 内部ヘルスチェック
 
 `cogs/normal/health.py` が既定60秒間隔で次を確認します。
