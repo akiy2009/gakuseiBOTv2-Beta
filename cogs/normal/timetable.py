@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from collections.abc import Iterable
 from typing import Any
 
@@ -38,6 +40,14 @@ _DAY_CHOICES = [
 ]
 _MAX_LESSONS = 20
 _MAX_EMBED_DESCRIPTION = 3900
+_TOKYO_TIMEZONE = ZoneInfo("Asia/Tokyo")
+_WEEKDAY_VALUES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def current_day_value(now: datetime | None = None) -> str:
+    """Return the current weekday in Japan Standard Time."""
+    local_now = (now or datetime.now(_TOKYO_TIMEZONE)).astimezone(_TOKYO_TIMEZONE)
+    return _WEEKDAY_VALUES[local_now.weekday()]
 
 
 def _positive_int_env(name: str) -> int:
@@ -220,7 +230,7 @@ class HssTimetableCog(commands.Cog):
     )
     @app_commands.choices(day=_DAY_CHOICES)
     async def timetable(
-        self, interaction: discord.Interaction, day: app_commands.Choice[str]
+        self, interaction: discord.Interaction, day: app_commands.Choice[str] | None = None
     ) -> None:
         if self.state != "ready" or self.classroom is None or self.school is None:
             await interaction.response.send_message(
@@ -230,11 +240,14 @@ class HssTimetableCog(commands.Cog):
             )
             return
 
+        # Omitted day means today in Japan Standard Time; explicit choices remain available.
+        day_value = day.value if day is not None else current_day_value()
+
         # HSS.py 2.x exposes class timetable data as timeline.mon/tue/... .
-        day_timeline = getattr(self.classroom.timeline, day.value, None)
+        day_timeline = getattr(self.classroom.timeline, day_value, None)
         lessons = getattr(day_timeline, "lessons", None)
         embed = discord.Embed(
-            title=f"{_safe_label(self.school.name, 180)} — {_DAY_LABELS[day.value]}",
+            title=f"{_safe_label(self.school.name, 180)} — {_DAY_LABELS[day_value]}",
             description=format_lessons(lessons),
             color=discord.Color.blurple(),
         )

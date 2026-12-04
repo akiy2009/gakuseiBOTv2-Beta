@@ -2,7 +2,7 @@
 
 ## 概要
 
-gakuseiBOT v2 は、HSS-Project が公開する [HSS.py](https://github.com/HSS-Project/HSS.py) を利用して、設定した学校・学年・クラスの時間割を Discord の `/timetable` コマンドで表示します。
+gakuseiBOT v2 は、HSS-Project が公開する [HSS.py](https://github.com/HSS-Project/HSS.py) を利用して、設定した学校・学年・クラスの時間割を Discord の `/timetable` コマンドで表示します。曜日を省略すると日本時間の今日を自動選択し、必要に応じて曜日を指定できます。
 
 HSS.py 本体をこのリポジトリへコピーせず、upstream パッケージを依存関係として利用します。Discord 側の連携処理は `cogs/normal/timetable.py` に分離しているため、HSS を利用しない環境では追加パッケージも API 接続も不要です。
 
@@ -90,7 +90,9 @@ Bot startup
        ├─ school.classes[HSS_GRADE][HSS_CLASS]
        └─ state = ready
 
-/timetable
+/timetable [day]
+  ├─ day 省略 → Asia/Tokyo の現在曜日を選択
+  ├─ day 指定 → 選択した曜日を使用
   └─ classroom.timeline.{sun,mon,tue,wed,thu,fri,sat}.lessons
        └─ Discord Embed（ephemeral）
 
