@@ -1,6 +1,6 @@
 import asyncio
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from cogs.normal import timetable
@@ -153,5 +153,5 @@ def test_hss_client_is_closed_when_class_is_missing(monkeypatch):
 
 def test_current_day_value_uses_japan_standard_time():
     # Monday 15:30 UTC is already Tuesday in Japan.
-    now = datetime(2026, 11, 30, 15, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 30, 15, 30, tzinfo=UTC)
     assert timetable.current_day_value(now) == "tue"
