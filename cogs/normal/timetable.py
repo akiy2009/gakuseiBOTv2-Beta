@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
@@ -230,7 +230,9 @@ class HssTimetableCog(commands.Cog):
     )
     @app_commands.choices(day=_DAY_CHOICES)
     async def timetable(
-        self, interaction: discord.Interaction, day: app_commands.Choice[str] | None = None
+        self,
+        interaction: discord.Interaction,
+        day: app_commands.Choice[str] | None = None,
     ) -> None:
         if self.state != "ready" or self.classroom is None or self.school is None:
             await interaction.response.send_message(
