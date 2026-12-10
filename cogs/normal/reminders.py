@@ -262,8 +262,14 @@ class ReminderCog(commands.Cog):
                     description=discord.utils.escape_mentions(str(row["message"])),
                     color=discord.Color.blurple(),
                 )
-                embed.add_field(name="予定日時", value=row["due_at"], inline=False)
-                embed.set_footer(text=f"リマインダー ID: {reminder_id}")
+                due_at = datetime.fromisoformat(row["due_at"]).astimezone(_JST)
+                unix_time = int(due_at.timestamp())
+                embed.add_field(
+                    name="予定日時",
+                    value=f"<t:{unix_time}:F>\n<t:{unix_time}:R>",
+                    inline=False,
+                )
+                embed.set_footer(text=f"リマインダー ID: {reminder_id} • /remind list で確認")
                 await user.send(
                     embed=embed, allowed_mentions=discord.AllowedMentions.none()
                 )
@@ -289,8 +295,8 @@ class ReminderCog(commands.Cog):
 
     @remind.command(name="add", description="指定した日時に自分へDMで通知します")
     @app_commands.describe(
-        when="日本時間 YYYY-MM-DD HH:MM（例: 2026-11-12 18:30）",
-        message="通知する内容",
+        when="日本時間 YYYY-MM-DD HH:MM（例: 2026-12-15 18:30）",
+        message="自分宛てDMで通知する内容（1〜1000文字）",
     )
     async def add(
         self, interaction: discord.Interaction, when: str, message: str
@@ -303,11 +309,20 @@ class ReminderCog(commands.Cog):
         except ReminderError as error:
             await interaction.response.send_message(str(error), ephemeral=True)
             return
-        await interaction.response.send_message(
-            f"リマインダーを登録しました（ID: {reminder_id}）。\n"
-            f"日時: {due_at.astimezone(_JST):%Y-%m-%d %H:%M} JST",
-            ephemeral=True,
+        unix_time = int(due_at.timestamp())
+        embed = discord.Embed(
+            title="リマインダーを登録しました",
+            description=discord.utils.escape_mentions(message.strip()),
+            color=discord.Color.green(),
         )
+        embed.add_field(name="ID", value=f"`{reminder_id}`", inline=True)
+        embed.add_field(
+            name="通知日時",
+            value=f"<t:{unix_time}:F>\n<t:{unix_time}:R>",
+            inline=False,
+        )
+        embed.set_footer(text="通知はBotからDMで届きます。DMを受信できる設定にしてください。")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @remind.command(name="list", description="自分の未完了リマインダーを表示します")
     async def list_reminders(self, interaction: discord.Interaction) -> None:
@@ -326,10 +341,16 @@ class ReminderCog(commands.Cog):
             lines.append(
                 f"**ID {row['id']}** · {due:%m/%d %H:%M} · {row['status']}\n{message[:180]}"
             )
-        embed = discord.Embed(title="リマインダー一覧", description="\n\n".join(lines))
+        embed = discord.Embed(
+            title="リマインダー一覧",
+            description="\n\n".join(lines),
+            color=discord.Color.dark_grey(),
+        )
+        embed.set_footer(text=f"表示 {min(len(rows), 25)} / {len(rows)} 件 • /remind cancel で取消")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @remind.command(name="cancel", description="リマインダーを取り消します")
+    @remind.command(name="cancel", description="登録したリマインダーを取り消します")
+    @app_commands.describe(reminder_id="一覧に表示されるリマインダーID")
     async def cancel(
         self, interaction: discord.Interaction, reminder_id: app_commands.Range[int, 1]
     ) -> None:
@@ -343,7 +364,8 @@ class ReminderCog(commands.Cog):
             ephemeral=True,
         )
 
-    @remind.command(name="done", description="リマインダーを完了扱いにします")
+    @remind.command(name="done", description="リマインダーを完了として一覧から整理します")
+    @app_commands.describe(reminder_id="一覧に表示されるリマインダーID")
     async def done(
         self, interaction: discord.Interaction, reminder_id: app_commands.Range[int, 1]
     ) -> None:
@@ -355,7 +377,11 @@ class ReminderCog(commands.Cog):
             ephemeral=True,
         )
 
-    @remind.command(name="snooze", description="リマインダーを指定分だけ延期します")
+    @remind.command(name="snooze", description="リマインダーを指定した分数だけ延期します")
+    @app_commands.describe(
+        reminder_id="一覧に表示されるリマインダーID",
+        minutes="延期する分数（1〜10080分、最大7日）",
+    )
     async def snooze(
         self,
         interaction: discord.Interaction,
