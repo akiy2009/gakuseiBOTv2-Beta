@@ -274,7 +274,7 @@ async def send_startup_report() -> None:
     for offset in range(0, len(content), chunk_size):
         embed = discord.Embed(
             title="BOT 起動ログ",
-            description=f"`\n{content[offset : offset + chunk_size]}\n`",
+            description=f"```\n{content[offset : offset + chunk_size]}\n```",
             color=discord.Color.green(),
         )
         try:
