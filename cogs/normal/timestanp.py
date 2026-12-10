@@ -81,7 +81,9 @@ class SetTimestamp(commands.Cog):
             value=type.name,
             inline=True,
         )
-        embed.set_footer(text="コードをコピーしてDiscordのメッセージに貼り付けてください。")
+        embed.set_footer(
+            text="コードをコピーしてDiscordのメッセージに貼り付けてください。"
+        )
         await interaction.response.send_message(
             embed=embed,
             ephemeral=True,

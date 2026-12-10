@@ -48,12 +48,13 @@ def test_help_view_paginates_and_uses_stable_select_values():
 
     assert view.page_count == 3
     assert len(view.children) == 3
-    select = next(child for child in view.children if isinstance(child, discord.ui.Select))
+    select = next(
+        child for child in view.children if isinstance(child, discord.ui.Select)
+    )
     assert len(select.options) == 20
     assert select.options[0].value == "0"
     assert select.options[-1].value == "19"
     assert "1 / 3 ページ" in view.make_embed().footer.text
-
 
 
 def test_help_view_exposes_return_navigation_in_detail_mode():
