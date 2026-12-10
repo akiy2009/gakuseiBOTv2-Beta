@@ -73,6 +73,7 @@ _cogs_loaded = False
 _commands_synced = False
 _startup_reported = False
 _observer: Observer | None = None
+_reload_tasks: dict[str, asyncio.Task[None]] = {}
 
 
 def load_heavy_cog_list() -> list[str]:
@@ -174,11 +175,11 @@ class CogChangeHandler(FileSystemEventHandler):
     def __init__(self, loop: asyncio.AbstractEventLoop):
         self.loop = loop
 
-    def _schedule_reload(self, event: Any) -> None:
+    def _schedule_reload(self, event: Any, path_override: str | None = None) -> None:
         if event.is_directory:
             return
 
-        path = Path(event.src_path)
+        path = Path(path_override or event.src_path)
         if path.suffix != ".py" or path.name == "__init__.py":
             return
 
@@ -197,17 +198,43 @@ class CogChangeHandler(FileSystemEventHandler):
             return
 
         cog_module = ".".join(relative_path.with_suffix("").parts)
-        logger.info("Watchdog detected a change in %s", cog_module)
-        asyncio.run_coroutine_threadsafe(
-            load_cog_with_timing(cog_module),
-            self.loop,
-        )
+        # Watchdog can emit several events while an editor saves a file.
+        # Marshal the event onto the Discord loop and debounce reloads there.
+        self.loop.call_soon_threadsafe(_queue_cog_reload, cog_module)
 
     def on_modified(self, event: Any) -> None:
         self._schedule_reload(event)
 
     def on_created(self, event: Any) -> None:
         self._schedule_reload(event)
+
+    def on_moved(self, event: Any) -> None:
+        # Editors commonly save via atomic rename (temporary file -> target).
+        if not event.is_directory:
+            self._schedule_reload(event, event.dest_path)
+
+
+async def _reload_after_delay(cog_module: str) -> None:
+    task = asyncio.current_task()
+    try:
+        await asyncio.sleep(0.75)
+        await load_cog_with_timing(cog_module)
+    except asyncio.CancelledError:
+        raise
+    finally:
+        if _reload_tasks.get(cog_module) is task:
+            _reload_tasks.pop(cog_module, None)
+
+
+def _queue_cog_reload(cog_module: str) -> None:
+    """Debounce repeated filesystem events before reloading an extension."""
+    previous = _reload_tasks.get(cog_module)
+    if previous is not None:
+        previous.cancel()
+    _reload_tasks[cog_module] = asyncio.create_task(
+        _reload_after_delay(cog_module),
+        name=f"cog-reload:{cog_module}",
+    )
 
 
 def start_watching(loop: asyncio.AbstractEventLoop) -> None:
@@ -318,4 +345,11 @@ if __name__ == "__main__":
         raise SystemExit(
             "DISCORD_TOKEN is missing. Set it in the environment or in a .env file."
         )
-    bot.run(token)
+    try:
+        bot.run(token)
+    finally:
+        # Stop the watchdog thread even when login or gateway startup fails.
+        observer = _observer
+        if observer is not None and observer.is_alive():
+            observer.stop()
+            observer.join(timeout=5)
