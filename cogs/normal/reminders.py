@@ -229,6 +229,79 @@ class ReminderStore:
             db.commit()
 
 
+class ReminderListView(discord.ui.View):
+    """Owner-only pagination for personal reminder results."""
+
+    PAGE_SIZE = 10
+
+    def __init__(self, owner_id: int, rows: list[sqlite3.Row]):
+        super().__init__(timeout=180)
+        self.owner_id = owner_id
+        self.rows = rows
+        self.page = 0
+        self.page_count = max(1, (len(rows) + self.PAGE_SIZE - 1) // self.PAGE_SIZE)
+        self._sync_buttons()
+
+    def _sync_buttons(self) -> None:
+        self.previous.disabled = self.page == 0
+        self.next.disabled = self.page >= self.page_count - 1
+
+    def make_embed(self) -> discord.Embed:
+        start = self.page * self.PAGE_SIZE
+        visible = self.rows[start : start + self.PAGE_SIZE]
+        status_labels = {
+            "pending": "待機中",
+            "sending": "通知処理中",
+            "failed": "通知失敗",
+        }
+        lines = []
+        for row in visible:
+            due = datetime.fromisoformat(row["due_at"]).astimezone(_JST)
+            unix_time = int(due.timestamp())
+            message = discord.utils.escape_markdown(
+                discord.utils.escape_mentions(row["message"])
+            )
+            status = status_labels.get(row["status"], str(row["status"]))
+            lines.append(
+                f"**ID {row['id']}** · {status}\n"
+                f"<t:{unix_time}:f>（<t:{unix_time}:R>）\n{message[:180]}"
+            )
+        embed = discord.Embed(
+            title="リマインダー一覧",
+            description="\n\n".join(lines) or "表示できる項目はありません。",
+            color=discord.Color.dark_grey(),
+        )
+        embed.set_footer(
+            text=f"{self.page + 1} / {self.page_count} ページ • 全 {len(self.rows)} 件"
+        )
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "この一覧を操作できるのは実行した本人だけです。",
+                ephemeral=True,
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="前へ", style=discord.ButtonStyle.secondary)
+    async def previous(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        self.page = max(0, self.page - 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+    @discord.ui.button(label="次へ", style=discord.ButtonStyle.secondary)
+    async def next(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        self.page = min(self.page_count - 1, self.page + 1)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.make_embed(), view=self)
+
+
 class ReminderCog(commands.Cog):
     """Persistent personal reminder commands and background delivery."""
 
@@ -332,22 +405,12 @@ class ReminderCog(commands.Cog):
                 "未完了のリマインダーはありません。", ephemeral=True
             )
             return
-        lines = []
-        for row in rows[:25]:
-            due = datetime.fromisoformat(row["due_at"]).astimezone(_JST)
-            message = discord.utils.escape_markdown(
-                discord.utils.escape_mentions(row["message"])
-            )
-            lines.append(
-                f"**ID {row['id']}** · {due:%m/%d %H:%M} · {row['status']}\n{message[:180]}"
-            )
-        embed = discord.Embed(
-            title="リマインダー一覧",
-            description="\n\n".join(lines),
-            color=discord.Color.dark_grey(),
+        view = ReminderListView(interaction.user.id, rows)
+        await interaction.response.send_message(
+            embed=view.make_embed(),
+            view=view,
+            ephemeral=True,
         )
-        embed.set_footer(text=f"表示 {min(len(rows), 25)} / {len(rows)} 件 • /remind cancel で取消")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @remind.command(name="cancel", description="登録したリマインダーを取り消します")
     @app_commands.describe(reminder_id="一覧に表示されるリマインダーID")
