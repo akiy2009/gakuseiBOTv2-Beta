@@ -74,7 +74,9 @@ class HelpSelect(Select):
             value=f"`/{name}` を入力し、表示される項目に沿って実行してください。",
             inline=False,
         )
-        embed.set_footer(text="一覧に戻るには、下のページ操作ボタンを使用してください。")
+        self.view.showing_detail = True
+        self.view.refresh()
+        embed.set_footer(text="一覧に戻るには「一覧へ戻る」を押してください。")
         await interaction.response.edit_message(embed=embed, view=self.view)
 
 
@@ -101,11 +103,30 @@ class HelpPageButton(discord.ui.Button):
         )
 
 
+class HelpBackButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(
+            label="一覧へ戻る",
+            style=discord.ButtonStyle.primary,
+            row=2,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        if not isinstance(self.view, HelpView):
+            return
+        self.view.showing_detail = False
+        self.view.refresh()
+        await interaction.response.edit_message(
+            embed=self.view.make_embed(), view=self.view
+        )
+
+
 class HelpView(View):
     def __init__(self, entries: list[tuple[str, str]]):
         super().__init__(timeout=180)
         self.entries = entries
         self.page = 0
+        self.showing_detail = False
         self.page_count = max(1, (len(entries) + _PAGE_SIZE - 1) // _PAGE_SIZE)
         self.refresh()
 
@@ -115,6 +136,8 @@ class HelpView(View):
         self.add_item(HelpSelect(self.entries, start))
         self.add_item(HelpPageButton(-1, self.page == 0))
         self.add_item(HelpPageButton(1, self.page >= self.page_count - 1))
+        if self.showing_detail:
+            self.add_item(HelpBackButton())
 
     def make_embed(self) -> discord.Embed:
         start = self.page * _PAGE_SIZE
