@@ -53,3 +53,15 @@ def test_help_view_paginates_and_uses_stable_select_values():
     assert select.options[0].value == "0"
     assert select.options[-1].value == "19"
     assert "1 / 3 ページ" in view.make_embed().footer.text
+
+
+
+def test_help_view_exposes_return_navigation_in_detail_mode():
+    view = HelpView([("help", "ヘルプを表示")])
+    view.showing_detail = True
+    view.refresh()
+
+    assert any(
+        isinstance(child, discord.ui.Button) and child.label == "一覧へ戻る"
+        for child in view.children
+    )
