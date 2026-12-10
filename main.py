@@ -175,11 +175,11 @@ class CogChangeHandler(FileSystemEventHandler):
     def __init__(self, loop: asyncio.AbstractEventLoop):
         self.loop = loop
 
-    def _schedule_reload(self, event: Any) -> None:
+    def _schedule_reload(self, event: Any, path_override: str | None = None) -> None:
         if event.is_directory:
             return
 
-        path = Path(event.src_path)
+        path = Path(path_override or event.src_path)
         if path.suffix != ".py" or path.name == "__init__.py":
             return
 
@@ -211,8 +211,7 @@ class CogChangeHandler(FileSystemEventHandler):
     def on_moved(self, event: Any) -> None:
         # Editors commonly save via atomic rename (temporary file -> target).
         if not event.is_directory:
-            event.src_path = event.dest_path
-            self._schedule_reload(event)
+            self._schedule_reload(event, event.dest_path)
 
 
 async def _reload_after_delay(cog_module: str) -> None:
