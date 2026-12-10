@@ -86,10 +86,7 @@ class HelpCog(commands.Cog):
             )
             return
 
-        lines = [
-            f"/{name} — {description}"
-            for name, description in all_commands
-        ]
+        lines = [f"/{name} — {description}" for name, description in all_commands]
         description = "\n".join(lines)
         if len(description) > 4000:
             description = description[:3997] + "..."

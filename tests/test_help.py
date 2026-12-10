@@ -7,6 +7,7 @@ from cogs.normal.help import flatten_commands
 def _callback():
     async def callback(interaction: discord.Interaction):
         pass
+
     return callback
 
 
