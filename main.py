@@ -99,13 +99,19 @@ def save_heavy_cog_list(cog_list: list[str]) -> None:
         json.dump(cog_list, file, indent=2, ensure_ascii=False)
 
 
-async def load_all_cogs() -> None:
+async def load_all_cogs() -> bool:
+    """Load every runtime Cog and report whether startup loading fully succeeded.
+
+    Successfully loaded extensions are left untouched on a retry. Failed extensions
+    remain eligible for a retry on the next gateway ready event.
+    """
     heavy_cogs = set(load_heavy_cog_list())
     cog_root = Path("cogs")
     if not cog_root.is_dir():
         logger.warning("cogs/ directory was not found; no Cogs were loaded.")
-        return
+        return False
 
+    all_loaded = True
     for file_path in sorted(cog_root.rglob("*.py")):
         if (
             file_path.name == "__init__.py"
@@ -122,10 +128,21 @@ async def load_all_cogs() -> None:
             logger.info("Skipping configured heavy Cog: %s", cog_module)
             continue
 
-        await load_cog_with_timing(cog_module)
+        if cog_module in bot.extensions:
+            continue
+
+        if not await load_cog_with_timing(cog_module):
+            all_loaded = False
+
+    if not all_loaded:
+        logger.warning(
+            "One or more Cogs failed to load. They will be retried on the next ready event."
+        )
+    return all_loaded
 
 
-async def load_cog_with_timing(cog_module: str) -> None:
+async def load_cog_with_timing(cog_module: str) -> bool:
+    """Load or reload one Cog, returning success for startup retry decisions."""
     start = time.perf_counter()
     try:
         try:
@@ -146,9 +163,11 @@ async def load_cog_with_timing(cog_module: str) -> None:
                 elapsed,
                 HEAVY_THRESHOLD,
             )
+        return True
     except Exception as error:
         bot.load_failures[cog_module] = str(error)
         logger.exception("Failed to load/reload Cog %s", cog_module)
+        return False
 
 
 class CogChangeHandler(FileSystemEventHandler):
@@ -271,10 +290,10 @@ async def on_ready() -> None:
 
     logger.info("Logged in as %s (ID: %s)", bot.user, bot.user.id)
 
-    # on_ready can run more than once after a gateway reconnect.
+    # on_ready can run more than once after a gateway reconnect. Keep failed Cog
+    # loads retryable instead of permanently marking a partial startup as complete.
     if not _cogs_loaded:
-        await load_all_cogs()
-        _cogs_loaded = True
+        _cogs_loaded = await load_all_cogs()
 
     if not _commands_synced:
         try:
