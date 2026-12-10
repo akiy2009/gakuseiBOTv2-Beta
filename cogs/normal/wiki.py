@@ -39,7 +39,7 @@ class WikipediaCog(commands.Cog):
                 color=discord.Color.blue(),
             )
             embed.add_field(name="URL", value=page.url, inline=False)
-            embed.set_footer(text="出典: Wikipedia")
+            embed.set_footer(text="出典: Wikipedia（CC BY-SA 4.0 / GFDL）")
             await interaction.followup.send(embed=embed)
         except wikipedia.DisambiguationError as error:
             options = ", ".join(error.options[:5]) or "候補を取得できませんでした"
