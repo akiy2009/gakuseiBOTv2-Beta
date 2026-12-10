@@ -10,6 +10,16 @@ from discord.ext import commands
 _JST = ZoneInfo("Asia/Tokyo")
 
 
+def parse_timestamp_datetime(value: str) -> datetime:
+    """Parse supported Japanese-local date formats into an aware datetime."""
+    for date_format in ("%Y-%m-%d %H:%M", "%Y/%m/%d/%H:%M"):
+        try:
+            return datetime.strptime(value.strip(), date_format).replace(tzinfo=_JST)
+        except ValueError:
+            continue
+    raise ValueError("日時は YYYY-MM-DD HH:MM 形式で入力してください。")
+
+
 class SetTimestamp(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -38,16 +48,9 @@ class SetTimestamp(commands.Cog):
         date_str: str,
         type: app_commands.Choice[str],
     ) -> None:
-        value = date_str.strip()
-        parsed_date = None
-        for date_format in ("%Y-%m-%d %H:%M", "%Y/%m/%d/%H:%M"):
-            try:
-                parsed_date = datetime.strptime(value, date_format).replace(tzinfo=_JST)
-                break
-            except ValueError:
-                continue
-
-        if parsed_date is None:
+        try:
+            parsed_date = parse_timestamp_datetime(date_str)
+        except ValueError:
             await interaction.response.send_message(
                 "日時を読み取れませんでした。\n"
                 "例：`2026-12-15 18:30`（日本時間）\n"
