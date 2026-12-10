@@ -68,3 +68,20 @@ def test_parse_due_at_uses_japan_time():
     value = parse_due_at(future.strftime("%Y-%m-%d %H:%M"))
     assert value.tzinfo is not None
     assert value.astimezone(timezone(timedelta(hours=9))).hour == future.hour
+
+
+
+def test_reminder_list_view_paginates_and_localizes_status(tmp_path):
+    from cogs.normal.reminders import ReminderListView
+
+    store = make_store(tmp_path)
+    due = datetime.now(UTC) + timedelta(days=1)
+    for index in range(21):
+        store.add(10, f"予定 {index}", due + timedelta(minutes=index))
+
+    rows = store.list_for_user(10)
+    view = ReminderListView(10, rows)
+
+    assert view.page_count == 3
+    assert "1 / 3 ページ" in view.make_embed().footer.text
+    assert "待機中" in view.make_embed().description
