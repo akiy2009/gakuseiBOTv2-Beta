@@ -70,7 +70,6 @@ def test_parse_due_at_uses_japan_time():
     assert value.astimezone(timezone(timedelta(hours=9))).hour == future.hour
 
 
-
 def test_reminder_list_view_paginates_and_localizes_status(tmp_path):
     from cogs.normal.reminders import ReminderListView
 

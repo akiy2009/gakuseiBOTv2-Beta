@@ -7,7 +7,6 @@ from discord import app_commands
 from discord.ext import commands
 from discord.ui import Select, View
 
-
 _PAGE_SIZE = 20
 _EMBED_COLOR = discord.Color.dark_grey()
 
