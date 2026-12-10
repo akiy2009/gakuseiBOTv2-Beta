@@ -97,6 +97,7 @@ class HelpPageButton(discord.ui.Button):
             0,
             min(self.view.page + self.direction, self.view.page_count - 1),
         )
+        self.view.showing_detail = False
         self.view.refresh()
         await interaction.response.edit_message(
             embed=self.view.make_embed(), view=self.view
