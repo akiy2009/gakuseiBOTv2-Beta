@@ -27,6 +27,7 @@ jobs:
           SERVER_IP: ${{ secrets.SERVER_IP }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
         run: |
           missing=()
           [[ -n "$SERVER_IP" ]] || missing+=("SERVER_IP")
@@ -36,6 +37,10 @@ jobs:
             printf 'Missing required repository secrets: %s\n' "${missing[*]}" >&2
             exit 1
           fi
+          if [[ ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$SSH_PORT < 1 || 10#$SSH_PORT > 65535 )); then
+            echo "SSH_PORT must be an integer between 1 and 65535 (default: 22)." >&2
+            exit 1
+          fi
 
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.2.5
@@ -43,6 +48,7 @@ jobs:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || '22' }}
           command_timeout: 10m
           script: |
             set -eu
