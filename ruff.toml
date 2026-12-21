@@ -1,0 +1,7 @@
+line-length = 88
+target-version = "py312"
+
+[lint]
+# Keep the enforced baseline deterministic and aligned with Ruff's stable defaults.
+# Additional rule families can be enabled incrementally after their findings are reviewed.
+select = ["E4", "E7", "E9", "F"]
