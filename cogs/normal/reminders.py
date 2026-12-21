@@ -342,7 +342,9 @@ class ReminderCog(commands.Cog):
                     value=f"<t:{unix_time}:F>\n<t:{unix_time}:R>",
                     inline=False,
                 )
-                embed.set_footer(text=f"リマインダー ID: {reminder_id} • /remind list で確認")
+                embed.set_footer(
+                    text=f"リマインダー ID: {reminder_id} • /remind list で確認"
+                )
                 await user.send(
                     embed=embed, allowed_mentions=discord.AllowedMentions.none()
                 )
@@ -396,7 +398,9 @@ class ReminderCog(commands.Cog):
             value=f"<t:{unix_time}:F>\n<t:{unix_time}:R>",
             inline=False,
         )
-        embed.set_footer(text="通知はBotからDMで届きます。DMを受信できる設定にしてください。")
+        embed.set_footer(
+            text="通知はBotからDMで届きます。DMを受信できる設定にしてください。"
+        )
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @remind.command(name="list", description="自分の未完了リマインダーを表示します")
@@ -429,7 +433,9 @@ class ReminderCog(commands.Cog):
             ephemeral=True,
         )
 
-    @remind.command(name="done", description="リマインダーを完了として一覧から整理します")
+    @remind.command(
+        name="done", description="リマインダーを完了として一覧から整理します"
+    )
     @app_commands.describe(reminder_id="一覧に表示されるリマインダーID")
     async def done(
         self, interaction: discord.Interaction, reminder_id: app_commands.Range[int, 1]
@@ -442,7 +448,9 @@ class ReminderCog(commands.Cog):
             ephemeral=True,
         )
 
-    @remind.command(name="snooze", description="リマインダーを指定した分数だけ延期します")
+    @remind.command(
+        name="snooze", description="リマインダーを指定した分数だけ延期します"
+    )
     @app_commands.describe(
         reminder_id="一覧に表示されるリマインダーID",
         minutes="延期する分数（1〜10080分、最大7日）",
