@@ -37,6 +37,10 @@ jobs:
             printf 'Missing required repository secrets: %s\n' "${missing[*]}" >&2
             exit 1
           fi
+          if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]] || (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
+            echo "SSH_PORT must be an integer between 1 and 65535 (default: 22)." >&2
+            exit 1
+          fi
 
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.2.5
