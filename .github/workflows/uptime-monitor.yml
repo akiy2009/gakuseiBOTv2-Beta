@@ -35,7 +35,7 @@ jobs:
         run: python scripts/check_bot_heartbeat.py
 
       - name: Open or close the outage issue
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           HEALTHY: ${{ steps.heartbeat.outputs.healthy }}
           DETAIL: ${{ steps.heartbeat.outputs.detail }}
