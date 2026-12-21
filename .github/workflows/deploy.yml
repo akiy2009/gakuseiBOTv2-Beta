@@ -27,6 +27,7 @@ jobs:
           SERVER_IP: ${{ secrets.SERVER_IP }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
         run: |
           missing=()
           [[ -n "$SERVER_IP" ]] || missing+=("SERVER_IP")
@@ -43,6 +44,7 @@ jobs:
           host: ${{ secrets.SERVER_IP }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || '22' }}
           command_timeout: 10m
           script: |
             set -eu
