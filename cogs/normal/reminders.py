@@ -385,7 +385,9 @@ class ReminderCog(commands.Cog):
         unix_time = int(due_at.timestamp())
         embed = discord.Embed(
             title="リマインダーを登録しました",
-            description=discord.utils.escape_markdown(\n                discord.utils.escape_mentions(message.strip())\n            ),
+            description=discord.utils.escape_markdown(
+                discord.utils.escape_mentions(message.strip())
+            ),
             color=discord.Color.green(),
         )
         embed.add_field(name="ID", value=f"`{reminder_id}`", inline=True)
