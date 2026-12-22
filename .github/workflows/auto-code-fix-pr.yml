@@ -95,7 +95,7 @@ jobs:
         if: always() && steps.autofix.outcome != 'skipped'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.AUTOMATION_PAT || github.token }}
           branch: automation/auto-code-quality-fixes
           delete-branch: false
           commit-message: "chore: apply safe automated Python quality fixes"
@@ -105,8 +105,8 @@ jobs:
           body: |
             ## Automated maintenance
 
-            This PR contains only deterministic Ruff autofixes and formatting.
-            Application behavior is not intentionally changed.
+            This PR contains deterministic Ruff autofixes/formatting and source-driven reference documentation generated from the current Python commands and environment template.
+            Application runtime behavior is not intentionally changed.
 
             ### Validation
 
@@ -123,6 +123,8 @@ jobs:
             - Failed validations leave the PR as a draft.
             - A separate workflow waits for the actual PR CI and documentation checks to finish.
             - Squash merge is attempted only when every PR check is green; repository rules are never bypassed.
+
+            For unattended PR checks and merging, configure the repository secret `AUTOMATION_PAT` with Contents and Pull requests read/write access. Without it, GitHub's default token may hold bot-created PR workflows for approval.
 
             Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Publish maintenance summary
