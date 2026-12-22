@@ -93,13 +93,13 @@ jobs:
         if: always() && steps.autofix.outcome != 'skipped'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: \${{ github.token }}
+          token: ${{ github.token }}
           branch: automation/auto-code-quality-fixes
           delete-branch: false
           commit-message: "chore: apply safe automated Python quality fixes"
           title: "chore: automated code-quality maintenance"
           assignees: akiy2009
-          draft: \${{ steps.autofix.outcome != 'success' || steps.quality.outcome != 'success' || steps.tests.outcome != 'success' || steps.docs.outcome != 'success' || steps.container.outcome != 'success' }}
+          draft: ${{ steps.autofix.outcome != 'success' || steps.quality.outcome != 'success' || steps.tests.outcome != 'success' || steps.docs.outcome != 'success' || steps.container.outcome != 'success' }}
           body: |
             ## Automated maintenance
 
@@ -110,11 +110,11 @@ jobs:
 
             | Check | Result |
             |---|---|
-            | Ruff autofix | \${{ steps.autofix.outcome }} |
-            | Ruff lint and format | \${{ steps.quality.outcome }} |
-            | Dependencies, syntax, and pytest | \${{ steps.tests.outcome }} |
-            | Documentation generation and build | \${{ steps.docs.outcome }} |
-            | Production Docker image build | \${{ steps.container.outcome }} |
+            | Ruff autofix | ${{ steps.autofix.outcome }} |
+            | Ruff lint and format | ${{ steps.quality.outcome }} |
+            | Dependencies, syntax, and pytest | ${{ steps.tests.outcome }} |
+            | Documentation generation and build | ${{ steps.docs.outcome }} |
+            | Production Docker image build | ${{ steps.container.outcome }} |
 
             ### Safety
             - Only deterministic Ruff autofixes and formatting are applied.
@@ -122,7 +122,7 @@ jobs:
             - Merge is attempted only after all validations succeed.
             - Squash merge does not bypass repository rules.
 
-            Workflow run: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+            Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Merge fully validated maintenance PR
         id: merge-maintenance-pr
         if: >-
@@ -133,9 +133,9 @@ jobs:
           steps.docs.outcome == 'success' &&
           steps.container.outcome == 'success'
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
-          PR_NUMBER: \${{ steps.create-pr.outputs.pull-request-number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -150,24 +150,24 @@ jobs:
       - name: Publish maintenance summary
         if: always()
         env:
-          AUTOFIX: \${{ steps.autofix.outcome }}
-          QUALITY: \${{ steps.quality.outcome }}
-          TESTS: \${{ steps.tests.outcome }}
-          DOCS: \${{ steps.docs.outcome }}
-          CONTAINER: \${{ steps.container.outcome }}
-          PR_URL: \${{ steps.create-pr.outputs.pull-request-url }}
+          AUTOFIX: ${{ steps.autofix.outcome }}
+          QUALITY: ${{ steps.quality.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          DOCS: ${{ steps.docs.outcome }}
+          CONTAINER: ${{ steps.container.outcome }}
+          PR_URL: ${{ steps.create-pr.outputs.pull-request-url }}
         run: |
           {
             echo "## Automated quality maintenance"
             echo
             echo "| Validation | Result |"
             echo "|---|---|"
-            echo "| Ruff autofix | \${AUTOFIX:-not-run} |"
-            echo "| Ruff lint and format | \${QUALITY:-not-run} |"
-            echo "| Dependencies, syntax, and tests | \${TESTS:-not-run} |"
-            echo "| Documentation | \${DOCS:-not-run} |"
-            echo "| Docker build | \${CONTAINER:-not-run} |"
+            echo "| Ruff autofix | ${AUTOFIX:-not-run} |"
+            echo "| Ruff lint and format | ${QUALITY:-not-run} |"
+            echo "| Dependencies, syntax, and tests | ${TESTS:-not-run} |"
+            echo "| Documentation | ${DOCS:-not-run} |"
+            echo "| Docker build | ${CONTAINER:-not-run} |"
             echo
-            if [[ -n "\${PR_URL:-}" ]]; then echo "Pull request: $PR_URL"; else echo "No changes were needed; no PR was created."; fi
+            if [[ -n "${PR_URL:-}" ]]; then echo "Pull request: $PR_URL"; else echo "No changes were needed; no PR was created."; fi
             echo "Merge is allowed only when all validations pass."
           } >> "$GITHUB_STEP_SUMMARY"
