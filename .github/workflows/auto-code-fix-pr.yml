@@ -119,36 +119,12 @@ jobs:
             | Production Docker image build | ${{ steps.container.outcome }} |
 
             ### Safety
-            - Only deterministic Ruff autofixes and formatting are applied.
+            - Only deterministic Ruff autofixes/formatting and generated reference documentation are included.
             - Failed validations leave the PR as a draft.
-            - Merge is attempted only after all validations succeed.
-            - Squash merge does not bypass repository rules.
+            - A separate workflow waits for the actual PR CI and documentation checks to finish.
+            - Squash merge is attempted only when every PR check is green; repository rules are never bypassed.
 
             Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      - name: Merge fully validated maintenance PR
-        id: merge-maintenance-pr
-        if: >-
-          steps.create-pr.outputs.pull-request-number != '' &&
-          steps.autofix.outcome == 'success' &&
-          steps.quality.outcome == 'success' &&
-          steps.tests.outcome == 'success' &&
-          steps.docs.outcome == 'success' &&
-          steps.container.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json headRefName --jq '.headRefName')" != "automation/auto-code-quality-fixes" ]]; then
-            echo "Refusing to merge a PR from an unexpected branch." >&2
-            exit 1
-          fi
-          if [[ "$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json isDraft --jq '.isDraft')" == "true" ]]; then
-            gh pr ready "$PR_NUMBER" --repo "$GH_REPO"
-          fi
-          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --squash --delete-branch
       - name: Publish maintenance summary
         if: always()
         env:
@@ -171,5 +147,5 @@ jobs:
             echo "| Docker build | ${CONTAINER:-not-run} |"
             echo
             if [[ -n "${PR_URL:-}" ]]; then echo "Pull request: $PR_URL"; else echo "No changes were needed; no PR was created."; fi
-            echo "Merge is allowed only when all validations pass."
+            echo "The PR merge gate waits for all GitHub PR checks to finish successfully."
           } >> "$GITHUB_STEP_SUMMARY"
