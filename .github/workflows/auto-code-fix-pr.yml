@@ -119,7 +119,7 @@ jobs:
             | Production Docker image build | ${{ steps.container.outcome }} |
 
             ### Safety
-            - Only deterministic Ruff autofixes and formatting are applied.
+            - Only deterministic Ruff autofixes/formatting and generated reference documentation are included.
             - Failed validations leave the PR as a draft.
             - Merge is attempted only after all validations succeed.
             - Squash merge does not bypass repository rules.
