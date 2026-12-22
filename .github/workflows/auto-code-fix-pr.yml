@@ -87,7 +87,9 @@ jobs:
       - name: Build production Docker image
         id: container
         continue-on-error: true
-        run: docker build --pull --tag gakuseibot:ci .
+        run: |
+          docker build --pull --tag gakuseibot:ci .
+          docker build --pull --build-arg INSTALL_HSS=true --tag gakuseibot:hss-ci .
       - name: Open or update the maintenance pull request
         id: create-pr
         if: always() && steps.autofix.outcome != 'skipped'
