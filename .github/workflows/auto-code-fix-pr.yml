@@ -105,8 +105,8 @@ jobs:
           body: |
             ## Automated maintenance
 
-            This PR contains only deterministic Ruff autofixes and formatting.
-            Application behavior is not intentionally changed.
+            This PR contains deterministic Ruff autofixes/formatting and source-driven reference documentation generated from the current Python commands and environment template.
+            Application runtime behavior is not intentionally changed.
 
             ### Validation
 
