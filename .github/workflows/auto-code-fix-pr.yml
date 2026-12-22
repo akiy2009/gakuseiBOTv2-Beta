@@ -38,7 +38,7 @@ jobs:
         timeout-minutes: 12
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-hss.txt -r requirements-docs.txt
+          python -m pip install -r requirements.txt -r requirements-hss.txt
           python -m pip install pytest ruff
           python -m pip check
       - name: Apply deterministic Ruff fixes
@@ -75,11 +75,22 @@ jobs:
           python -m pip check
           python -m compileall -q main.py cogs tests
           python -m pytest -q
+      - name: Set up Python 3.13 for documentation validation
+        if: always()
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-docs.txt
       - name: Build project documentation
         id: docs
         continue-on-error: true
         run: |
           set -euo pipefail
+          python -m pip install -r requirements.txt -r requirements-docs.txt
+          python -m pip install pytest
           python scripts/generate_docs.py
           python -m pytest -q tests/test_documentation_generator.py
           sphinx-build -W --keep-going -b html docs build/manual-docs
