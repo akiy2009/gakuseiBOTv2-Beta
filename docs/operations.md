@@ -53,3 +53,17 @@ docker compose exec bot sh -c 'ls -lh /app/logs'
 5. HSS を利用する場合は、HSS token の有効性、学校 ID、学年・クラス番号、ネットワーク接続、追加依存関係を確認します。
 
 token をログへ出力する修正は行わないでください。秘密情報を誤って公開した場合は、該当 token を無効化して再発行します。
+
+## 自動メンテナンス PR と自動マージ
+
+`.github/workflows/auto-code-fix-pr.yml` は `main` への push、毎週の定期実行、手動実行で動作します。Ruff の安全な自動修正・フォーマット、Python テスト、ドキュメント生成/ビルド、標準および HSS 有効 Docker イメージのビルドを実施し、差分がある場合だけ専用ブランチから PR を作成または更新します。検査に失敗した PR は draft のまま残します。
+
+自動作成 PR の CI を承認待ちにせず実行し、自動マージまで進めるには、Repository Settings → Secrets and variables → Actions → Repository secrets に `AUTOMATION_PAT` を登録してください。
+
+- Fine-grained personal access token を使用し、対象 repository は `gakuseiBOTv2-Beta` のみに限定します。
+- Repository permissions: `Contents: Read and write`、`Pull requests: Read and write`。
+- token の値はソースコード、Issue、PR本文、ログに書かず、Repository secret にだけ保存します。
+
+`AUTOMATION_PAT` が未設定の場合は既定の `GITHUB_TOKEN` にフォールバックしますが、GitHub の設定によっては Bot 作成 PR のワークフローが承認待ちになります。その場合、自動マージは進みません。
+
+`.github/workflows/auto-merge-maintenance-pr.yml` は自動メンテナンス PR の head SHA を照合し、Python CI とドキュメント CI の両方、および全 commit checks が成功した場合だけ squash merge します。失敗・保留・draft・新しい未検証 commit がある場合はマージしません。管理者バイパスも使用しません。
