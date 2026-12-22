@@ -16,16 +16,6 @@ on:
       - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
-    paths:
-      - "cogs/**/*.py"
-      - "main.py"
-      - "scripts/**"
-      - ".env.example"
-      - "tests/test_documentation_generator.py"
-      - "docs/**"
-      - "requirements*.txt"
-      - "README.md"
-      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
