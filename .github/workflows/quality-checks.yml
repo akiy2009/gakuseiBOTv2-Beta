@@ -152,3 +152,17 @@ jobs:
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" --input <(jq -n --rawfile body pr-status.md '{body: $body}')
             echo "Created PR status comment."
           fi
+
+  container-build:
+    name: Production Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build default production image
+        run: docker build --pull --tag gakuseibot:ci .
+
+      - name: Build optional HSS-enabled image
+        run: docker build --pull --build-arg INSTALL_HSS=true --tag gakuseibot:hss-ci .
