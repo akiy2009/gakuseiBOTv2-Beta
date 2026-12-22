@@ -1,0 +1,81 @@
+name: Auto-merge verified maintenance PR
+
+on:
+  workflow_run:
+    workflows:
+      - Python CI
+      - Build project documentation
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-merge-verified-maintenance
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.head_branch == 'automation/auto-code-quality-fixes' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Verify both PR workflows and every check run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PR_JSON="$(gh pr list --repo "$GH_REPO" --state open --head "$EVENT_HEAD_BRANCH" --base main --json number,headRefOid,isDraft,baseRefName)"
+          PR_NUMBER="$(jq -r '.[0].number // empty' <<< "$PR_JSON")"
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo "No open maintenance PR found; nothing to merge."
+            exit 0
+          fi
+
+          PR_HEAD_SHA="$(jq -r '.[0].headRefOid' <<< "$PR_JSON")"
+          PR_IS_DRAFT="$(jq -r '.[0].isDraft' <<< "$PR_JSON")"
+          if [[ "$PR_HEAD_SHA" != "$EVENT_HEAD_SHA" ]]; then
+            echo "The PR has a newer head commit; waiting for its checks."
+            exit 0
+          fi
+          if [[ "$PR_IS_DRAFT" == "true" ]]; then
+            echo "The maintenance PR is a draft because a local validation failed."
+            exit 0
+          fi
+
+          RUNS_JSON="$(gh api "repos/$GH_REPO/actions/runs?head_sha=$PR_HEAD_SHA&per_page=100")"
+          CI_RESULT="$(jq -r --arg sha "$PR_HEAD_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .event == "pull_request" and .name == "Python CI")] | sort_by(.run_started_at) | last | .conclusion // empty' <<< "$RUNS_JSON")"
+          DOCS_RESULT="$(jq -r --arg sha "$PR_HEAD_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .event == "pull_request" and .name == "Build project documentation")] | sort_by(.run_started_at) | last | .conclusion // empty' <<< "$RUNS_JSON")"
+
+          if [[ "$CI_RESULT" != "success" || "$DOCS_RESULT" != "success" ]]; then
+            echo "Waiting for both Python CI and documentation workflows to succeed."
+            echo "Python CI: ${CI_RESULT:-pending}; documentation: ${DOCS_RESULT:-pending}"
+            exit 0
+          fi
+
+          CHECKS_JSON="$(gh api "repos/$GH_REPO/commits/$PR_HEAD_SHA/check-runs")"
+          if ! jq -e '
+            .total_count > 0 and
+            ([.check_runs[]
+              | select(
+                  .status != "completed" or
+                  (.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped")
+                )
+            ] | length == 0)
+          ' <<< "$CHECKS_JSON" >/dev/null; then
+            echo "One or more commit checks are pending or unsuccessful; refusing to merge."
+            exit 0
+          fi
+
+          echo "All Python CI, documentation, and commit checks passed."
+          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --squash --delete-branch
