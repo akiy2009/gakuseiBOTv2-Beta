@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pip-audit:
-    name: Audit installed Python dependencies
+  runtime-audit:
+    name: Audit runtime dependencies (Python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,16 +33,44 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-hss.txt
-            requirements-docs.txt
 
-      - name: Install application, optional integration, and documentation dependencies
+      - name: Install application and optional integration dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-hss.txt -r requirements-docs.txt
+          python -m pip install -r requirements.txt -r requirements-hss.txt
           python -m pip check
 
       - name: Install pip-audit
         run: python -m pip install pip-audit
 
-      - name: Audit installed dependencies
+      - name: Audit runtime dependencies
+        run: pip-audit --progress-spinner off
+
+  documentation-audit:
+    name: Audit documentation dependencies (Python 3.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-docs.txt
+
+      - name: Install application and documentation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-docs.txt
+          python -m pip check
+
+      - name: Install pip-audit
+        run: python -m pip install pip-audit
+
+      - name: Audit documentation dependencies
         run: pip-audit --progress-spinner off
