@@ -1,57 +1,52 @@
-name: Auto-fix code issues and open PR
-
+name: Automated quality maintenance
 on:
   push:
     branches: [main]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
-
-# Keep write permissions limited to the job that creates the maintenance PR.
 permissions:
   contents: read
-
 concurrency:
-  group: auto-code-fix-pr
+  group: automated-quality-maintenance
   cancel-in-progress: false
-
 jobs:
   auto-fix:
-    name: Detect safe fixes and prepare PR
+    name: Safe fixes, full validation, and maintenance PR
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout the current default branch
+      - name: Checkout main
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Set up Python
+      - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version-file: .python-version
           cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Install quality and project dependencies
-        timeout-minutes: 8
+          cache-dependency-path: |
+            requirements.txt
+            requirements-hss.txt
+            requirements-docs.txt
+      - name: Install runtime, HSS, docs, and quality dependencies
+        timeout-minutes: 12
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ruff pytest
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt -r requirements-hss.txt -r requirements-docs.txt
+          python -m pip install pytest ruff
           python -m pip check
-
-      - name: Apply safe deterministic lint and format fixes
+      - name: Apply deterministic Ruff fixes
         id: autofix
         continue-on-error: true
         shell: bash
         run: |
-          set +e
+          set -uo pipefail
           ruff check --fix --output-format=github .
           lint_status=$?
           ruff format .
@@ -63,66 +58,116 @@ jobs:
             echo "format_status=$format_status"
             echo "diff_status=$diff_status"
           } >> "$GITHUB_OUTPUT"
-          if [[ "$lint_status" -ne 0 || "$format_status" -ne 0 || "$diff_status" -ne 0 ]]; then
+          if (( lint_status != 0 || format_status != 0 || diff_status != 0 )); then
             exit 1
           fi
-
-      - name: Run syntax, dependency, and test checks
+      - name: Re-check lint and formatting after autofix
+        id: quality
+        continue-on-error: true
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Run syntax, dependency, and complete test suite
         id: tests
         continue-on-error: true
-        shell: bash
         run: |
           set -euo pipefail
           python -m pip check
           python -m compileall -q main.py cogs tests
           python -m pytest -q
-
-      - name: Write run summary
-        if: always()
-        shell: bash
-        env:
-          LINT_OUTCOME: ${{ steps.autofix.outcome }}
-          TEST_OUTCOME: ${{ steps.tests.outcome }}
-          LINT_STATUS: ${{ steps.autofix.outputs.lint_status }}
-          FORMAT_STATUS: ${{ steps.autofix.outputs.format_status }}
-          DIFF_STATUS: ${{ steps.autofix.outputs.diff_status }}
+      - name: Build project documentation
+        id: docs
+        continue-on-error: true
         run: |
-          {
-            echo "## Automated code-quality maintenance"
-            echo
-            echo "| Check | Result |"
-            echo "|---|---|"
-            echo "| Ruff safe autofixes | ${LINT_OUTCOME:-not-run} (exit ${LINT_STATUS:-n/a}) |"
-            echo "| Ruff formatter | ${FORMAT_STATUS:-not-run} |"
-            echo "| Whitespace validation | ${DIFF_STATUS:-not-run} |"
-            echo "| Dependency, syntax and tests | ${TEST_OUTCOME:-not-run} |"
-            echo
-            echo "Only deterministic Ruff fixes and formatting are applied. No automatic merge is performed."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Open or update an assigned pull request
+          set -euo pipefail
+          python scripts/generate_docs.py
+          python -m pytest -q tests/test_documentation_generator.py
+          sphinx-build -W --keep-going -b html docs build/manual-docs
+          pdoc --output-dir build/api-docs cogs
+      - name: Build production Docker image
+        id: container
+        continue-on-error: true
+        run: docker build --pull --tag gakuseibot:ci .
+      - name: Open or update the maintenance pull request
+        id: create-pr
         if: always() && steps.autofix.outcome != 'skipped'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ github.token }}
+          token: \${{ github.token }}
           branch: automation/auto-code-quality-fixes
           delete-branch: false
           commit-message: "chore: apply safe automated Python quality fixes"
-          title: "chore: automated safe code-quality fixes"
+          title: "chore: automated code-quality maintenance"
           assignees: akiy2009
-          draft: ${{ steps.autofix.outcome != 'success' || steps.tests.outcome != 'success' }}
+          draft: \${{ steps.autofix.outcome != 'success' || steps.quality.outcome != 'success' || steps.tests.outcome != 'success' || steps.docs.outcome != 'success' || steps.container.outcome != 'success' }}
           body: |
-            ## Automated code-quality maintenance
+            ## Automated maintenance
 
-            This PR is created by the Auto-fix code issues workflow.
+            This PR contains only deterministic Ruff autofixes and formatting.
+            Application behavior is not intentionally changed.
 
-            - **Scope:** Ruff's deterministic lint autofixes and formatting only; no arbitrary application-logic rewrites.
-            - **Lint/autofix step:** ${{ steps.autofix.outcome }}
-            - **Ruff lint exit code:** ${{ steps.autofix.outputs.lint_status || 'not run' }}
-            - **Ruff formatter exit code:** ${{ steps.autofix.outputs.format_status || 'not run' }}
-            - **Whitespace validation exit code:** ${{ steps.autofix.outputs.diff_status || 'not run' }}
-            - **Dependency, syntax and tests:** ${{ steps.tests.outcome }}
-            - **Triggered by:** ${{ github.event_name }}
-            - **Workflow run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            ### Validation
 
-            Review the diff before merging. If lint, formatting, dependency checks, syntax checks, or tests fail, this PR remains a draft for investigation. This workflow never merges automatically.
+            | Check | Result |
+            |---|---|
+            | Ruff autofix | \${{ steps.autofix.outcome }} |
+            | Ruff lint and format | \${{ steps.quality.outcome }} |
+            | Dependencies, syntax, and pytest | \${{ steps.tests.outcome }} |
+            | Documentation generation and build | \${{ steps.docs.outcome }} |
+            | Production Docker image build | \${{ steps.container.outcome }} |
+
+            ### Safety
+            - Only deterministic Ruff autofixes and formatting are applied.
+            - Failed validations leave the PR as a draft.
+            - Merge is attempted only after all validations succeed.
+            - Squash merge does not bypass repository rules.
+
+            Workflow run: \${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+      - name: Merge fully validated maintenance PR
+        id: merge-maintenance-pr
+        if: >-
+          steps.create-pr.outputs.pull-request-number != '' &&
+          steps.autofix.outcome == 'success' &&
+          steps.quality.outcome == 'success' &&
+          steps.tests.outcome == 'success' &&
+          steps.docs.outcome == 'success' &&
+          steps.container.outcome == 'success'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+          PR_NUMBER: \${{ steps.create-pr.outputs.pull-request-number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json headRefName --jq '.headRefName')" != "automation/auto-code-quality-fixes" ]]; then
+            echo "Refusing to merge a PR from an unexpected branch." >&2
+            exit 1
+          fi
+          if [[ "$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json isDraft --jq '.isDraft')" == "true" ]]; then
+            gh pr ready "$PR_NUMBER" --repo "$GH_REPO"
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --squash --delete-branch
+      - name: Publish maintenance summary
+        if: always()
+        env:
+          AUTOFIX: \${{ steps.autofix.outcome }}
+          QUALITY: \${{ steps.quality.outcome }}
+          TESTS: \${{ steps.tests.outcome }}
+          DOCS: \${{ steps.docs.outcome }}
+          CONTAINER: \${{ steps.container.outcome }}
+          PR_URL: \${{ steps.create-pr.outputs.pull-request-url }}
+        run: |
+          {
+            echo "## Automated quality maintenance"
+            echo
+            echo "| Validation | Result |"
+            echo "|---|---|"
+            echo "| Ruff autofix | \${AUTOFIX:-not-run} |"
+            echo "| Ruff lint and format | \${QUALITY:-not-run} |"
+            echo "| Dependencies, syntax, and tests | \${TESTS:-not-run} |"
+            echo "| Documentation | \${DOCS:-not-run} |"
+            echo "| Docker build | \${CONTAINER:-not-run} |"
+            echo
+            if [[ -n "\${PR_URL:-}" ]]; then echo "Pull request: $PR_URL"; else echo "No changes were needed; no PR was created."; fi
+            echo "Merge is allowed only when all validations pass."
+          } >> "$GITHUB_STEP_SUMMARY"
